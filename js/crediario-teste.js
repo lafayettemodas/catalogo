@@ -358,12 +358,26 @@
       '<table style="width:100%;min-width:0;border-collapse:collapse;font-size:.9rem"><thead><tr><th style="text-align:left">Vencimento</th><th>Parc.</th><th style="text-align:right">Valor</th><th style="text-align:right">Pagamento</th></tr></thead><tbody>' +
       rows.map((r) => { const ok = r.pg >= r.v - 0.004; return '<tr style="border-top:1px solid #efe6d3' + (ok ? ";background:#eef8f0" : "") + '"><td style="padding:5px 0">' + r.d + '</td><td style="text-align:center">' + r.i + '</td><td style="text-align:right">' + f2(r.v) + '</td><td style="text-align:right;font-weight:600;color:' + (ok ? "#1c6b2c" : r.pg > 0 ? "#8a5a00" : "#777") + '">' + f2(r.pg) + (ok ? " ✓" : "") + "</td></tr>"; }).join("") + '</tbody></table>' +
       '<div style="display:flex;justify-content:space-between;margin:10px 0 2px"><span class="hint-text" style="margin:0">Pago: ' + money(c.pago) + '</span><strong>Saldo: ' + money(c.saldo) + '</strong></div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvEdit">Alterar vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvDir" title="Escolher a pasta onde o PDF é salvo ao imprimir">Pasta de impressão</button><button type="button" class="secondary" id="pvEdit">Alterar vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
     q("pvX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
-    q("pvPrint").addEventListener("click", () => printPromissoria(cli, c, plan, rows));
+    q("pvDir").addEventListener("click", async () => { const m = q("pvMsg"); m.className = "cl-msg"; try { const d = await promDir(true); m.textContent = d ? "Pasta escolhida: " + d.name : ""; } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível escolher a pasta: " + ((e && e.message) || e); } } });
+    q("pvPrint").addEventListener("click", async () => {
+      const m = q("pvMsg"); m.className = "cl-msg"; let dir = null;
+      if (window.showDirectoryPicker) { try { dir = await promDir(false); } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Pasta indisponível: " + ((e && e.message) || e); } } }
+      else { m.textContent = "Este aparelho não permite salvar em pasta; use Baixar PDF."; }
+      printPromissoria(cli, c, plan, rows);
+      if (!dir) return;
+      for (let i = 0; i < 40 && !fileAll; i++) await new Promise((r) => setTimeout(r, 300));
+      if (!fileAll) return;
+      try {
+        const nome = ("Promissoria " + c.numero + " - " + String(cli.nome || "").toUpperCase()).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+        const fh = await dir.getFileHandle(nome, { create: true }), wr = await fh.createWritable(); await wr.write(fileAll); await wr.close();
+        m.className = "cl-msg"; m.textContent = "PDF salvo na pasta " + dir.name + ": " + nome;
+      } catch (e) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível salvar na pasta: " + ((e && e.message) || e); }
+    });
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s));
     let file = null, fileAll = null;
     promPdf(cli, c, plan, rows, "cliente").then((blob) => {
@@ -440,13 +454,23 @@
       return pdf.output("blob");
     } finally { host.remove(); }
   }
+  // pasta de impressao (File System Access API; guarda a escolha neste navegador)
+  const dbOpen = () => new Promise((res, rej) => { const q = indexedDB.open("lafayette_prom", 1); q.onupgradeneeded = () => q.result.createObjectStore("h"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const dbGet = async () => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h").objectStore("h").get("dir"); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); };
+  const dbSet = async (h) => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, "dir"); t.oncomplete = () => res(); t.onerror = () => res(); }); };
+  async function promDir(forcePick) {
+    let h = forcePick ? null : await dbGet();
+    if (h) { let p = await h.queryPermission({ mode: "readwrite" }); if (p !== "granted") p = await h.requestPermission({ mode: "readwrite" }); if (p === "granted") return h; }
+    h = await window.showDirectoryPicker({ id: "crediario-impressao", mode: "readwrite", startIn: "documents" });
+    await dbSet(h); return h;
+  }
   async function printPromissoria(cli, c, p, rows) {
-    const w = window.open("", "_blank"); if (!w) { alert("Permita pop-ups para imprimir."); return; }
     const logo = await loadLogoBlack();
-    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>@page{size:A4 landscape;margin:0}body{margin:0;background:#fff}.wrap{padding-top:15mm;display:flex;justify-content:center}' + promCss("") + '.bar{position:fixed;top:6px;right:6px}@media print{.bar{display:none}}</style></head><body>' +
-      '<div class="bar"><button onclick="window.print()">Imprimir</button></div><div class="wrap">' + promPages(cli, c, p, rows, logo) + '</div></body></html>');
-    w.document.close();
-    setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* noop */ } }, 700);
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>@page{size:A4 landscape;margin:0}body{margin:0;background:#fff}.wrap{padding-top:15mm;display:flex;justify-content:center}' + promCss("") + '</style></head><body><div class="wrap">' + promPages(cli, c, p, rows, logo) + '</div></body></html>';
+    const old = document.getElementById("promPrintFrame"); if (old) old.remove();
+    const f = document.createElement("iframe"); f.id = "promPrintFrame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* noop */ } }, 400); };
+    f.srcdoc = html; document.body.appendChild(f);
   }
 
   function sendWa(cli, p) {
