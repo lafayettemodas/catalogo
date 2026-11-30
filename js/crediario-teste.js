@@ -350,6 +350,7 @@
   function promView(cli, c, s) {
     const old = document.getElementById("crPromModal"); if (old) old.remove();
     const rows = promRows(c, s), f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const plan = { n: s.n, unit: Math.round(s.v * 100) };
     const ov = document.createElement("div"); ov.id = "crPromModal";
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:480px;width:100%;max-height:92vh;overflow:auto;padding:18px;border:1px solid #e8dcc8"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><button type="button" class="secondary" id="pvX">Fechar</button></div>' +
@@ -357,27 +358,59 @@
       '<table style="width:100%;min-width:0;border-collapse:collapse;font-size:.9rem"><thead><tr><th style="text-align:left">Vencimento</th><th>Parc.</th><th style="text-align:right">Valor</th><th style="text-align:right">Pagamento</th></tr></thead><tbody>' +
       rows.map((r) => { const ok = r.pg >= r.v - 0.004; return '<tr style="border-top:1px solid #efe6d3' + (ok ? ";background:#eef8f0" : "") + '"><td style="padding:5px 0">' + r.d + '</td><td style="text-align:center">' + r.i + '</td><td style="text-align:right">' + f2(r.v) + '</td><td style="text-align:right;font-weight:600;color:' + (ok ? "#1c6b2c" : r.pg > 0 ? "#8a5a00" : "#777") + '">' + f2(r.pg) + (ok ? " ✓" : "") + "</td></tr>"; }).join("") + '</tbody></table>' +
       '<div style="display:flex;justify-content:space-between;margin:10px 0 2px"><span class="hint-text" style="margin:0">Pago: ' + money(c.pago) + '</span><strong>Saldo: ' + money(c.saldo) + '</strong></div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir / PDF (2 vias)</button><button type="button" id="pvWa" style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">Enviar WhatsApp</button><button type="button" class="secondary" id="pvEdit">Alterar vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvEdit">Alterar vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
     q("pvX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
-    q("pvPrint").addEventListener("click", () => printPromissoria(cli, c, { n: s.n, unit: Math.round(s.v * 100) }, rows));
+    q("pvPrint").addEventListener("click", () => printPromissoria(cli, c, plan, rows));
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s));
-    q("pvWa").addEventListener("click", () => {
+    let file = null;
+    promPdf(cli, c, plan, rows).then((blob) => {
+      file = new File([blob], "promissoria-" + c.numero + ".pdf", { type: "application/pdf" });
+      const w = q("pvWa"), d = q("pvDl"); if (!w) return;
+      w.disabled = false; w.style.opacity = "1"; w.textContent = "Enviar WhatsApp (PDF)"; d.disabled = false;
+    }).catch((e) => { const m = q("pvMsg"); if (m) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível gerar o PDF: " + ((e && e.message) || e); } });
+    const download = () => { const u = URL.createObjectURL(file), a = document.createElement("a"); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+    q("pvDl").addEventListener("click", () => { if (file) download(); });
+    q("pvWa").addEventListener("click", async () => {
+      if (!file) return; const msg = q("pvMsg"); msg.className = "cl-msg";
+      const txt = "*Lafayette Modas*\nPromissória nº " + c.numero + " - " + cli.nome + "\nSegue o PDF da promissória (" + s.n + "x). Saldo: " + money(c.saldo) + ".";
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: txt }); msg.textContent = "Escolha o contato no WhatsApp."; } catch (e) { if (!e || e.name !== "AbortError") { msg.className = "cl-msg cl-err"; msg.textContent = "Erro ao compartilhar: " + ((e && e.message) || e); } }
+        return;
+      }
       let ph = phoneOf(cli);
-      if (ph.length < 10) { q("pvMsg").className = "cl-msg cl-err"; q("pvMsg").textContent = "Cliente sem telefone válido cadastrado."; return; }
-      if (!/^55/.test(ph) || ph.length < 12) ph = "55" + ph;
-      window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(promWaText(cli, c, s, rows)), "_blank");
+      download();
+      if (ph.length >= 10) { if (!/^55/.test(ph) || ph.length < 12) ph = "55" + ph; window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(txt), "_blank"); }
+      msg.textContent = "O PDF foi baixado. No WhatsApp, anexe o arquivo " + file.name + " na conversa.";
     });
   }
-  function printPromissoria(cli, c, p, rows) {
-    const w = window.open("", "_blank"); if (!w) { alert("Permita pop-ups para imprimir."); return; }
+
+  // logo preto (sem depender de filtro CSS) + css/html do documento
+  let logoBlack = null;
+  function loadLogoBlack() {
+    if (logoBlack) return logoBlack;
+    logoBlack = new Promise((res) => {
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => { try { const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height); res(cv.toDataURL("image/png")); } catch (e) { res(im.src); } };
+      im.onerror = () => res(""); im.src = new URL("img/logo.png", location.href).href;
+    });
+    return logoBlack;
+  }
+  function promCss(P) {
+    return P + '*{box-sizing:border-box}' + P + '.sheet{width:200mm;height:180mm;display:flex;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}' +
+      P + '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;overflow:hidden;font-size:9.5pt;position:relative;background:#fff}' + P + '.pg+.pg{border-left:.3mm dashed #888}' +
+      P + '.logo{display:block;width:52mm;margin:0 auto 3mm}' + P + '.cmp{font-size:10pt;margin:3mm 0 1mm}' + P + '.cpf{display:flex;justify-content:space-between;font-size:10pt;margin-bottom:1mm}' +
+      P + 'hr{border:0;border-top:.5mm solid #000;margin:1.5mm 0}' + P + '.r2{display:flex;justify-content:space-between;margin:2.5mm 0 1.5mm;font-size:10pt}' + P + '.ln{margin:1.5mm 0;font-size:10pt}' + P + '.txt{margin:2mm 0 4mm;font-size:10pt;line-height:1.3}' +
+      P + '.ass{font-weight:700;font-size:12pt;border-bottom:.5mm solid #000;padding:6mm 0 .5mm;margin-bottom:3mm}' + P + 'table{width:100%;min-width:0;border-collapse:collapse;font-size:9.5pt}' + P + 'th{text-align:left;padding:1mm 0;font-size:10pt;background:none;color:#000;border:0}' + P + 'td{padding:1.3mm 0;border:0;color:#000}' +
+      P + '.obs{margin:4mm 0 2mm;font-size:10pt}' + P + '.ft{text-align:center;font-size:8.5pt;line-height:1.35;position:absolute;left:5mm;right:5mm;bottom:4mm}' +
+      P + '.dense{font-size:8pt}' + P + '.dense td{padding:.4mm 0;font-size:8pt}' + P + '.dense .ass{padding-top:2mm}';
+  }
+  function promPages(cli, c, p, rows, logo) {
     const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const cpfEl = document.getElementById("fcCpf"), cpf = (cpfEl && cpfEl.value) || cli.cpf || "";
-    const logo = new URL("img/logo.png", location.href).href;
-    const dense = rows.length > 12 ? " dense" : "";
-    const page = (via) => '<div class="pg' + dense + '"><img class="logo" src="' + logo + '" alt="Lafayette Moda Feminina">' +
+    const cpfEl = document.getElementById("fcCpf"), cpf = (cpfEl && cpfEl.value) || cli.cpf || "", dense = rows.length > 12 ? " dense" : "";
+    const page = (via) => '<div class="pg' + dense + '">' + (logo ? '<img class="logo" src="' + logo + '" alt="Lafayette Moda Feminina">' : "") +
       '<div class="cmp"><b>Comprador:</b> ' + esc(String(cli.nome || "").toUpperCase()) + '</div><div class="cpf"><span><b>CPF:</b> ' + esc(cpf) + '</span><span>' + via + '</span></div><hr>' +
       '<div class="r2"><span><b>Promissória:</b> ' + esc(c.numero) + '</span><span><b>Parc:</b> ' + p.n + ' <b>de</b> ' + f2(p.unit / 100) + '</span></div>' +
       '<div class="ln"><b>Data da Compra:</b> ' + dateF(c.data) + '</div><div class="ln"><b>Valor Compra:</b> ' + f2(c.valor) + '</div><div class="ln"><b>Loja:</b> Hevelin Zimmermann de Aguiar</div><hr>' +
@@ -385,19 +418,34 @@
       '<div class="ass">Assinatura:</div><table><tr><th>Data Vencimento</th><th>Parcela</th><th>Valor</th><th>Pagamento</th></tr>' +
       rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td><td>" + f2(r.pg || 0) + "</td></tr>").join("") + '</table>' +
       '<div class="obs"><b>OBS:</b></div><div class="ft">email: lafayettemodas@gmail.com<br>Av. Presidente Kennedy - 698 - loja 25 - Campinas - SC<br>(48) - 3241-1291</div></div>';
-    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>' +
-      '@page{size:100mm 180mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}' +
-      '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;page-break-after:always;overflow:hidden;font-size:9.5pt;position:relative}.pg:last-child{page-break-after:auto}' +
-      '.logo{display:block;width:52mm;margin:0 auto 3mm;filter:brightness(0)}.cmp{font-size:10pt;margin:3mm 0 1mm}.cpf{display:flex;justify-content:space-between;font-size:10pt;margin-bottom:1mm}' +
-      'hr{border:0;border-top:.5mm solid #000;margin:1.5mm 0}.r2{display:flex;justify-content:space-between;margin:2.5mm 0 1.5mm;font-size:10pt}.ln{margin:1.5mm 0;font-size:10pt}.txt{margin:2mm 0 4mm;font-size:10pt;line-height:1.3}' +
-      '.ass{font-weight:700;font-size:12pt;border-bottom:.5mm solid #000;padding:6mm 0 0.5mm;margin-bottom:3mm}table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:left;padding:1mm 0;font-size:10pt}td{padding:1.3mm 0}' +
-      '.obs{margin:4mm 0 2mm;font-size:10pt}.ft{text-align:center;font-size:8.5pt;line-height:1.35;position:absolute;left:5mm;right:5mm;bottom:4mm}' +
-      '.dense{font-size:8pt}.dense td{padding:.4mm 0;font-size:8pt}.dense .ass{padding-top:2mm}' +
-      '.bar{position:fixed;top:6px;right:6px}@media print{.bar{display:none}}</style></head><body>' +
-      '<div class="bar"><button onclick="window.print()">Imprimir / Salvar PDF</button></div>' + page("Via do Cliente") + page("Via da Loja") + '</body></html>');
+    return '<div class="sheet">' + page("Via do Cliente") + page("Via da Loja") + "</div>";
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) { res(); return; } const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("falha ao carregar " + src)); document.head.appendChild(s); });
+  }
+  async function promPdf(cli, c, p, rows) {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    const logo = await loadLogoBlack();
+    const host = document.createElement("div"); host.id = "promCap";
+    host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;width:200mm;height:180mm";
+    host.innerHTML = "<style>" + promCss("#promCap ") + "</style>" + promPages(cli, c, p, rows, logo);
+    document.body.appendChild(host);
+    try {
+      await Promise.all([...host.querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
+      const canvas = await window.html2canvas(host, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (297 - 200) / 2, (210 - 180) / 2, 200, 180);
+      return pdf.output("blob");
+    } finally { host.remove(); }
+  }
+  async function printPromissoria(cli, c, p, rows) {
+    const w = window.open("", "_blank"); if (!w) { alert("Permita pop-ups para imprimir."); return; }
+    const logo = await loadLogoBlack();
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>@page{size:A4 landscape;margin:0}body{margin:0;background:#fff}.wrap{padding-top:15mm;display:flex;justify-content:center}' + promCss("") + '.bar{position:fixed;top:6px;right:6px}@media print{.bar{display:none}}</style></head><body>' +
+      '<div class="bar"><button onclick="window.print()">Imprimir</button></div><div class="wrap">' + promPages(cli, c, p, rows, logo) + '</div></body></html>');
     w.document.close();
-    const go = () => { try { w.focus(); w.print(); } catch (e) { /* noop */ } };
-    setTimeout(go, 900);
+    setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* noop */ } }, 700);
   }
 
   function sendWa(cli, p) {
