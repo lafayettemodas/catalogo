@@ -366,17 +366,26 @@
     q("pvDir").addEventListener("click", async () => { const m = q("pvMsg"); m.className = "cl-msg"; try { const d = await promDir(true); m.textContent = d ? "Pasta escolhida: " + d.name : ""; } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível escolher a pasta: " + ((e && e.message) || e); } } });
     q("pvPrint").addEventListener("click", async () => {
       const m = q("pvMsg"); m.className = "cl-msg"; let dir = null;
-      if (window.showDirectoryPicker) { try { dir = await promDir(false); } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Pasta indisponível: " + ((e && e.message) || e); } } }
-      else { m.textContent = "Este aparelho não permite salvar em pasta; use Baixar PDF."; }
+      const helper = await promPing();
+      if (!helper) {
+        if (window.showDirectoryPicker) { try { dir = await promDir(false); } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Pasta indisponível: " + ((e && e.message) || e); } } }
+        else m.textContent = "Programa de salvamento não está ativo neste computador.";
+      }
       printPromissoria(cli, c, plan, rows);
-      if (!dir) return;
+      if (!helper && !dir) return;
       for (let i = 0; i < 40 && !fileAll; i++) await new Promise((r) => setTimeout(r, 300));
       if (!fileAll) return;
+      const nome = ("Promissoria " + c.numero + " - " + String(cli.nome || "").toUpperCase()).replace(/[\\\\/:*?"<>|]/g, " ").replace(/\\s+/g, " ").trim() + ".pdf";
       try {
-        const nome = ("Promissoria " + c.numero + " - " + String(cli.nome || "").toUpperCase()).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
-        const fh = await dir.getFileHandle(nome, { create: true }), wr = await fh.createWritable(); await wr.write(fileAll); await wr.close();
-        m.className = "cl-msg"; m.textContent = "PDF salvo na pasta " + dir.name + ": " + nome;
-      } catch (e) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível salvar na pasta: " + ((e && e.message) || e); }
+        if (helper) {
+          const rs = await fetch(PROM_HELPER + "/salvar", { method: "POST", headers: { "X-Nome": encodeURIComponent(nome), "Content-Type": "application/pdf" }, body: fileAll });
+          if (!rs.ok) throw new Error("o programa respondeu " + rs.status);
+          m.className = "cl-msg"; m.textContent = "PDF salvo em IMPRESSÃO CREDIARIO: " + nome;
+        } else {
+          const fh = await dir.getFileHandle(nome, { create: true }), wr = await fh.createWritable(); await wr.write(fileAll); await wr.close();
+          m.className = "cl-msg"; m.textContent = "PDF salvo na pasta " + dir.name + ": " + nome;
+        }
+      } catch (e) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível salvar: " + ((e && e.message) || e); }
     });
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s));
     let file = null, fileAll = null;
@@ -455,6 +464,8 @@
     } finally { host.remove(); }
   }
   // pasta de impressao (File System Access API; guarda a escolha neste navegador)
+  const PROM_HELPER = "http://127.0.0.1:8765";
+  async function promPing() { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 1200); const rs = await fetch(PROM_HELPER + "/", { signal: ac.signal }); clearTimeout(t); return rs.ok; } catch (e) { return false; } }
   const dbOpen = () => new Promise((res, rej) => { const q = indexedDB.open("lafayette_prom", 1); q.onupgradeneeded = () => q.result.createObjectStore("h"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
   const dbGet = async () => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h").objectStore("h").get("dir"); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); };
   const dbSet = async (h) => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, "dir"); t.oncomplete = () => res(); t.onerror = () => res(); }); };
