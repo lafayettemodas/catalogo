@@ -365,14 +365,15 @@
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
     q("pvPrint").addEventListener("click", () => printPromissoria(cli, c, plan, rows));
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s));
-    let file = null;
-    promPdf(cli, c, plan, rows).then((blob) => {
-      file = new File([blob], "promissoria-" + c.numero + ".pdf", { type: "application/pdf" });
-      const w = q("pvWa"), d = q("pvDl"); if (!w) return;
-      w.disabled = false; w.style.opacity = "1"; w.textContent = "Enviar WhatsApp (PDF)"; d.disabled = false;
+    let file = null, fileAll = null;
+    promPdf(cli, c, plan, rows, "cliente").then((blob) => {
+      file = new File([blob], "promissoria-" + c.numero + "-cliente.pdf", { type: "application/pdf" });
+      const w = q("pvWa"); if (!w) return;
+      w.disabled = false; w.style.opacity = "1"; w.textContent = "Enviar WhatsApp (PDF cliente)";
     }).catch((e) => { const m = q("pvMsg"); if (m) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível gerar o PDF: " + ((e && e.message) || e); } });
-    const download = () => { const u = URL.createObjectURL(file), a = document.createElement("a"); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
-    q("pvDl").addEventListener("click", () => { if (file) download(); });
+    promPdf(cli, c, plan, rows).then((blob) => { fileAll = new File([blob], "promissoria-" + c.numero + "-2vias.pdf", { type: "application/pdf" }); const d = q("pvDl"); if (d) d.disabled = false; }).catch(() => { });
+    const download = (fl) => { fl = fl || file; const u = URL.createObjectURL(fl), a = document.createElement("a"); a.href = u; a.download = fl.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+    q("pvDl").addEventListener("click", () => { if (fileAll) download(fileAll); });
     q("pvWa").addEventListener("click", async () => {
       if (!file) return; const msg = q("pvMsg"); msg.className = "cl-msg";
       const txt = "*Lafayette Modas*\nPromissória nº " + c.numero + " - " + cli.nome + "\nSegue o PDF da promissória (" + s.n + "x). Saldo: " + money(c.saldo) + ".";
@@ -400,14 +401,14 @@
   }
   function promCss(P) {
     return P + '*{box-sizing:border-box}' + P + '.sheet{width:200mm;height:180mm;display:flex;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}' +
-      P + '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;overflow:hidden;font-size:9.5pt;position:relative;background:#fff}' + P + '.pg+.pg{border-left:.3mm dashed #888}' +
+      P + '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;overflow:hidden;font-size:9.5pt;position:relative;background:#fff}' + P + '.pg+.pg{border-left:.3mm dashed #888}' + P + '.sheet.cli{width:100mm}' +
       P + '.logo{display:block;width:52mm;margin:0 auto 3mm}' + P + '.cmp{font-size:10pt;margin:3mm 0 1mm}' + P + '.cpf{display:flex;justify-content:space-between;font-size:10pt;margin-bottom:1mm}' +
       P + 'hr{border:0;border-top:.5mm solid #000;margin:1.5mm 0}' + P + '.r2{display:flex;justify-content:space-between;margin:2.5mm 0 1.5mm;font-size:10pt}' + P + '.ln{margin:1.5mm 0;font-size:10pt}' + P + '.txt{margin:2mm 0 4mm;font-size:10pt;line-height:1.3}' +
       P + '.ass{font-weight:700;font-size:12pt;border-bottom:.5mm solid #000;padding:6mm 0 .5mm;margin-bottom:3mm}' + P + 'table{width:100%;min-width:0;border-collapse:collapse;font-size:9.5pt}' + P + 'th{text-align:left;padding:1mm 2mm 1mm 0;font-size:10pt;font-weight:700;background:none;color:#000;border:0;text-transform:none;letter-spacing:normal;white-space:nowrap}' + P + 'td{padding:1.3mm 2mm 1.3mm 0;border:0;color:#000;letter-spacing:normal}' +
       P + '.obs{margin:4mm 0 2mm;font-size:10pt}' + P + '.ft{text-align:center;font-size:8.5pt;line-height:1.35;position:absolute;left:5mm;right:5mm;bottom:4mm}' +
       P + '.dense{font-size:8pt}' + P + '.dense td{padding:.4mm 0;font-size:8pt}' + P + '.dense .ass{padding-top:2mm}';
   }
-  function promPages(cli, c, p, rows, logo) {
+  function promPages(cli, c, p, rows, logo, only) {
     const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const cpfEl = document.getElementById("fcCpf"), cpf = (cpfEl && cpfEl.value) || cli.cpf || "", dense = rows.length > 12 ? " dense" : "";
     const page = (via) => '<div class="pg' + dense + '">' + (logo ? '<img class="logo" src="' + logo + '" alt="Lafayette Moda Feminina">' : "") +
@@ -418,24 +419,24 @@
       '<div class="ass">Assinatura:</div><table><tr><th>Data Vencimento</th><th>Parcela</th><th>Valor</th><th>Pagamento</th></tr>' +
       rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td><td>" + f2(r.pg || 0) + "</td></tr>").join("") + '</table>' +
       '<div class="obs"><b>OBS:</b></div><div class="ft">email: lafayettemodas@gmail.com<br>Av. Presidente Kennedy - 698 - loja 25 - Campinas - SC<br>(48) - 3241-1291</div></div>';
-    return '<div class="sheet">' + page("Via do Cliente") + page("Via da Loja") + "</div>";
+    return only ? '<div class="sheet cli">' + page("Via do Cliente") + "</div>" : '<div class="sheet">' + page("Via do Cliente") + page("Via da Loja") + "</div>";
   }
   function loadScript(src) {
     return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) { res(); return; } const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("falha ao carregar " + src)); document.head.appendChild(s); });
   }
-  async function promPdf(cli, c, p, rows) {
+  async function promPdf(cli, c, p, rows, only) {
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     const logo = await loadLogoBlack();
     const host = document.createElement("div"); host.id = "promCap";
-    host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;width:200mm;height:180mm";
-    host.innerHTML = "<style>" + promCss("#promCap ") + "</style>" + promPages(cli, c, p, rows, logo);
+    host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;width:" + (only ? "100mm" : "200mm") + ";height:180mm";
+    host.innerHTML = "<style>" + promCss("#promCap ") + "</style>" + promPages(cli, c, p, rows, logo, only);
     document.body.appendChild(host);
     try {
       await Promise.all([...host.querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
       const canvas = await window.html2canvas(host, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false });
-      const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (297 - 200) / 2, (210 - 180) / 2, 200, 180);
+      const pdf = only ? new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: [100, 180] }) : new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      if (only) pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 100, 180); else pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (297 - 200) / 2, (210 - 180) / 2, 200, 180);
       return pdf.output("blob");
     } finally { host.remove(); }
   }
