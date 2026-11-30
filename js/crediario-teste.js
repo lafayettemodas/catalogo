@@ -101,7 +101,7 @@
     }
     h += "<h5 style=\"margin:14px 0 6px\">Compras no crediário</h5>";
     h += comprasTab.length ? '<div class="table-wrap"><table style="min-width:0"><thead><tr><th>Pedido</th><th>Data</th><th>Valor</th><th>Abatido</th><th>Saldo</th><th>Parcelas</th><th>Situação</th><th></th></tr></thead><tbody>' +
-      comprasTab.map((c) => "<tr><td>#" + c.numero + "</td><td>" + dateF(c.data) + "</td><td>" + money(c.valor) + "</td><td>" + money(c.pago) + "</td><td>" + money(c.saldo) + "</td><td>" + parcTxt(c) + "</td><td>" + badge(c.situacao) + '</td><td><button type="button" class="primary" data-pv="' + esc(c.pedido_id) + '">Ver</button></td></tr>').join("") + "</tbody></table></div>" :
+      comprasTab.map((c) => "<tr><td>#" + c.numero + "</td><td>" + dateF(c.data) + "</td><td>" + money(c.valor) + "</td><td>" + money(c.pago) + "</td><td>" + money(c.saldo) + "</td><td>" + parcTxt(c) + "</td><td>" + badge(c.situacao) + '</td><td><div style="display:flex;flex-direction:column;gap:4px;align-items:stretch"><button type="button" class="primary" data-pv="' + esc(c.pedido_id) + '">Ver</button><button type="button" class="secondary" data-prom="' + esc(c.pedido_id) + '" title="Imprimir promissória 10 x 18 cm" style="padding:4px 8px;font-size:.78rem">Promissória</button></div></td></tr>').join("") + "</tbody></table></div>" :
       '<p class="hint-text">Nenhuma compra em aberto no crediário. As compras quitadas ficam no histórico de compras.</p>';
     h += "<h5 style=\"margin:14px 0 6px\">Pagamentos recebidos</h5>";
     h += r.pagamentos.length ? '<div class="table-wrap"><table style="min-width:0"><thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Abatido de</th><th>Obs.</th><th>Comprovante</th><th></th></tr></thead><tbody>' +
@@ -114,6 +114,13 @@
     if (!pc && card && card.parentNode) { pc = document.createElement("div"); pc.id = "fcPagCard"; pc.style.cssText = "border:1px solid #e7e2da;background:#fff;border-radius:14px;padding:16px;margin:14px 0"; card.parentNode.insertBefore(pc, card.nextSibling); }
     if (pc) { pc.style.display = ""; pc.innerHTML = '<h4 style="margin:0 0 10px">Pagamentos recebidos</h4>' + pagHtml; }
     box.querySelectorAll("button[data-pv]").forEach((b) => b.addEventListener("click", () => { if (window.pvOpenOrder) window.pvOpenOrder(b.dataset.pv); }));
+    box.querySelectorAll("button[data-prom]").forEach((b) => b.addEventListener("click", () => {
+      const c = (r.compras || []).find((x) => x.pedido_id === b.dataset.prom); if (!c) return;
+      const m = pmap[c.pedido_id]; let n = m ? m.n : 0, v = m ? m.v : 0;
+      if (!n) { const mm = String(c.observacoes || "").match(/(\d+)\s*[x×]\s*([\d.,]+)?/i); if (mm) { n = parseInt(mm[1], 10); v = mm[2] ? parseFloat(mm[2].replace(/\./g, "").replace(",", ".")) : 0; } }
+      if (!n) n = 1; if (!(v > 0)) v = Number(c.valor) / n;
+      promissoria(cli, c, n, v);
+    }));
     const simBtn = box.querySelector("#crSim");
     if (simBtn) simBtn.addEventListener("click", () => {
       const old = document.getElementById("crSimModal"); if (old) old.remove();
@@ -285,6 +292,70 @@
       sess = { cid: null, list: [] };
     });
   }
+  // ---------- promissoria 10 x 18 cm (2 vias) ----------
+  function promissoria(cli, c, n0, v0) {
+    const old = document.getElementById("crPromModal"); if (old) old.remove();
+    const pad2 = (x) => String(x).padStart(2, "0");
+    const dt0 = String(c.data).slice(0, 10).split("-").map(Number); // y, m, d
+    let y1 = dt0[0], m1 = dt0[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
+    const first0 = y1 + "-" + pad2(m1) + "-10";
+    const ov = document.createElement("div"); ov.id = "crPromModal";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:18px;border:1px solid #e8dcc8"><h3 style="margin:0 0 8px;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><div class="hint-text" style="margin:0 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · " + money(c.valor) + '</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 150px;margin:0"><label>Vencimento da 1ª parcela</label><input type="date" id="pmFirst" value="' + first0 + '"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="pmN" value="' + n0 + '"></div></div>' +
+      '<div id="pmInfo" class="hint-text" style="margin:8px 0 12px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pmX">Cancelar</button><button type="button" class="primary" id="pmGo">Imprimir (2 vias)</button></div></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector("#" + id);
+    const plan = () => {
+      const n = Math.max(1, Math.min(24, parseInt(q("pmN").value, 10) || 1)), tot = Math.round(Number(c.valor) * 100);
+      const unit = (n === n0 && v0 > 0) ? Math.round(v0 * 100) : Math.round(tot / n);
+      const vals = []; for (let i = 0; i < n; i++) vals.push(i === n - 1 ? tot - unit * (n - 1) : unit);
+      return { n: n, unit: unit, vals: vals };
+    };
+    const info = () => { const p = plan(); q("pmInfo").textContent = p.n + "x de " + money(p.unit / 100) + (p.vals[p.n - 1] !== p.unit ? " (última " + money(p.vals[p.n - 1] / 100) + ")" : ""); };
+    q("pmN").addEventListener("input", info); info();
+    q("pmX").addEventListener("click", () => ov.remove());
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    q("pmGo").addEventListener("click", () => {
+      const f = q("pmFirst").value; if (!f) { alert("Informe o vencimento da 1ª parcela."); return; }
+      const p = plan(), fp = f.split("-").map(Number), rows = [];
+      for (let i = 0; i < p.n; i++) {
+        let mo = fp[1] - 1 + i, yy = fp[0] + Math.floor(mo / 12); mo = mo % 12;
+        const last = new Date(yy, mo + 1, 0).getDate(), dd = Math.min(fp[2], last);
+        rows.push({ d: pad2(dd) + "/" + pad2(mo + 1) + "/" + yy, i: i + 1, v: p.vals[i] / 100 });
+      }
+      ov.remove(); printPromissoria(cli, c, p, rows);
+    });
+  }
+  function printPromissoria(cli, c, p, rows) {
+    const w = window.open("", "_blank"); if (!w) { alert("Permita pop-ups para imprimir."); return; }
+    const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cpfEl = document.getElementById("fcCpf"), cpf = (cpfEl && cpfEl.value) || cli.cpf || "";
+    const logo = new URL("img/logo.png", location.href).href;
+    const dense = rows.length > 12 ? " dense" : "";
+    const page = (via) => '<div class="pg' + dense + '"><img class="logo" src="' + logo + '" alt="Lafayette Moda Feminina">' +
+      '<div class="cmp"><b>Comprador:</b> ' + esc(String(cli.nome || "").toUpperCase()) + '</div><div class="cpf"><span><b>CPF:</b> ' + esc(cpf) + '</span><span>' + via + '</span></div><hr>' +
+      '<div class="r2"><span><b>Promissória:</b> ' + esc(c.numero) + '</span><span><b>Parc:</b> ' + p.n + ' <b>de</b> ' + f2(p.unit / 100) + '</span></div>' +
+      '<div class="ln"><b>Data da Compra:</b> ' + dateF(c.data) + '</div><div class="ln"><b>Valor Compra:</b> ' + f2(c.valor) + '</div><div class="ln"><b>Loja:</b> Hevelin Zimmermann de Aguiar</div><hr>' +
+      '<div class="txt">Reconheço a dívida que pagarei nas datas discriminadas e declaro que resido no endereço</div>' +
+      '<div class="ass">Assinatura:</div><table><tr><th>Data Vencimento</th><th>Parcela</th><th>Valor</th><th>Pagamento</th></tr>' +
+      rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td><td>0,00</td></tr>").join("") + '</table>' +
+      '<div class="obs"><b>OBS:</b></div><div class="ft">email: lafayettemodas@gmail.com<br>Av. Presidente Kennedy - 698 - loja 25 - Campinas - SC<br>(48) - 3241-1291</div></div>';
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>' +
+      '@page{size:100mm 180mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}' +
+      '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;page-break-after:always;overflow:hidden;font-size:9.5pt;position:relative}.pg:last-child{page-break-after:auto}' +
+      '.logo{display:block;width:52mm;margin:0 auto 3mm;filter:brightness(0)}.cmp{font-size:10pt;margin:3mm 0 1mm}.cpf{display:flex;justify-content:space-between;font-size:10pt;margin-bottom:1mm}' +
+      'hr{border:0;border-top:.5mm solid #000;margin:1.5mm 0}.r2{display:flex;justify-content:space-between;margin:2.5mm 0 1.5mm;font-size:10pt}.ln{margin:1.5mm 0;font-size:10pt}.txt{margin:2mm 0 4mm;font-size:10pt;line-height:1.3}' +
+      '.ass{font-weight:700;font-size:12pt;border-bottom:.5mm solid #000;padding:6mm 0 0.5mm;margin-bottom:3mm}table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:left;padding:1mm 0;font-size:10pt}td{padding:1.3mm 0}' +
+      '.obs{margin:4mm 0 2mm;font-size:10pt}.ft{text-align:center;font-size:8.5pt;line-height:1.35;position:absolute;left:5mm;right:5mm;bottom:4mm}' +
+      '.dense{font-size:8pt}.dense td{padding:.4mm 0;font-size:8pt}.dense .ass{padding-top:2mm}' +
+      '.bar{position:fixed;top:6px;right:6px}@media print{.bar{display:none}}</style></head><body>' +
+      '<div class="bar"><button onclick="window.print()">Imprimir / Salvar PDF</button></div>' + page("Via do Cliente") + page("Via da Loja") + '</body></html>');
+    w.document.close();
+    const go = () => { try { w.focus(); w.print(); } catch (e) { /* noop */ } };
+    setTimeout(go, 900);
+  }
+
   function sendWa(cli, p) {
     if (!p) return;
     let ph = phoneOf(cli);
