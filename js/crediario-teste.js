@@ -293,38 +293,82 @@
     });
   }
   // ---------- promissoria 10 x 18 cm (2 vias) ----------
-  function promissoria(cli, c, n0, v0) {
+  const pad2 = (x) => String(x).padStart(2, "0");
+  async function promissoria(cli, c, n0, v0) {
+    const { data: sv, error } = await supabaseClient.from("pedido_promissoria").select("primeiro_venc, parcelas, parcela_valor").eq("pedido_id", c.pedido_id).maybeSingle();
+    if (error) { alert("Erro: " + error.message); return; }
+    if (sv) { promView(cli, c, { first: String(sv.primeiro_venc).slice(0, 10), n: sv.parcelas, v: sv.parcela_valor != null ? Number(sv.parcela_valor) : Number(c.valor) / sv.parcelas }); return; }
+    promEdit(cli, c, n0, v0, null);
+  }
+  function promPlan(c, n, unitC) {
+    const tot = Math.round(Number(c.valor) * 100), vals = [];
+    for (let i = 0; i < n; i++) vals.push(i === n - 1 ? tot - unitC * (n - 1) : unitC);
+    return vals;
+  }
+  function promRows(c, s) {
+    const fp = s.first.split("-").map(Number), unitC = Math.round(s.v * 100), vals = promPlan(c, s.n, unitC), rows = [];
+    let paid = Math.round(Number(c.pago || 0) * 100);
+    for (let i = 0; i < s.n; i++) {
+      let mo = fp[1] - 1 + i, yy = fp[0] + Math.floor(mo / 12); mo = mo % 12;
+      const last = new Date(yy, mo + 1, 0).getDate(), dd = Math.min(fp[2], last), pg = Math.max(0, Math.min(vals[i], paid)); paid -= pg;
+      rows.push({ d: pad2(dd) + "/" + pad2(mo + 1) + "/" + yy, i: i + 1, v: vals[i] / 100, pg: pg / 100 });
+    }
+    return rows;
+  }
+  function promEdit(cli, c, n0, v0, cur) {
     const old = document.getElementById("crPromModal"); if (old) old.remove();
-    const pad2 = (x) => String(x).padStart(2, "0");
-    const dt0 = String(c.data).slice(0, 10).split("-").map(Number); // y, m, d
+    const dt0 = String(c.data).slice(0, 10).split("-").map(Number);
     let y1 = dt0[0], m1 = dt0[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
-    const first0 = y1 + "-" + pad2(m1) + "-10";
+    const first0 = cur ? cur.first : y1 + "-" + pad2(m1) + "-10", nIni = cur ? cur.n : n0, vIni = cur ? cur.v : v0;
     const ov = document.createElement("div"); ov.id = "crPromModal";
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:18px;border:1px solid #e8dcc8"><h3 style="margin:0 0 8px;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><div class="hint-text" style="margin:0 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · " + money(c.valor) + '</div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 150px;margin:0"><label>Vencimento da 1ª parcela</label><input type="date" id="pmFirst" value="' + first0 + '"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="pmN" value="' + n0 + '"></div></div>' +
-      '<div id="pmInfo" class="hint-text" style="margin:8px 0 12px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pmX">Cancelar</button><button type="button" class="primary" id="pmGo">Imprimir (2 vias)</button></div></div>';
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 150px;margin:0"><label>Vencimento da 1ª parcela</label><input type="date" id="pmFirst" value="' + first0 + '"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="pmN" value="' + nIni + '"></div></div>' +
+      '<div id="pmInfo" class="hint-text" style="margin:8px 0 4px"></div><div class="hint-text" style="margin:0 0 12px">Fica salvo: nas próximas vezes a promissória abre direto.</div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pmX">Cancelar</button><button type="button" class="primary" id="pmGo">Salvar e abrir</button></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
-    const plan = () => {
-      const n = Math.max(1, Math.min(24, parseInt(q("pmN").value, 10) || 1)), tot = Math.round(Number(c.valor) * 100);
-      const unit = (n === n0 && v0 > 0) ? Math.round(v0 * 100) : Math.round(tot / n);
-      const vals = []; for (let i = 0; i < n; i++) vals.push(i === n - 1 ? tot - unit * (n - 1) : unit);
-      return { n: n, unit: unit, vals: vals };
-    };
-    const info = () => { const p = plan(); q("pmInfo").textContent = p.n + "x de " + money(p.unit / 100) + (p.vals[p.n - 1] !== p.unit ? " (última " + money(p.vals[p.n - 1] / 100) + ")" : ""); };
+    const unitFor = () => { const n = Math.max(1, Math.min(24, parseInt(q("pmN").value, 10) || 1)); return { n: n, u: (n === nIni && vIni > 0) ? Math.round(vIni * 100) : Math.round(Number(c.valor) * 100 / n) }; };
+    const info = () => { const x = unitFor(), vals = promPlan(c, x.n, x.u); q("pmInfo").textContent = x.n + "x de " + money(x.u / 100) + (vals[x.n - 1] !== x.u ? " (última " + money(vals[x.n - 1] / 100) + ")" : ""); };
     q("pmN").addEventListener("input", info); info();
     q("pmX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
-    q("pmGo").addEventListener("click", () => {
+    q("pmGo").addEventListener("click", async (ev) => {
       const f = q("pmFirst").value; if (!f) { alert("Informe o vencimento da 1ª parcela."); return; }
-      const p = plan(), fp = f.split("-").map(Number), rows = [];
-      for (let i = 0; i < p.n; i++) {
-        let mo = fp[1] - 1 + i, yy = fp[0] + Math.floor(mo / 12); mo = mo % 12;
-        const last = new Date(yy, mo + 1, 0).getDate(), dd = Math.min(fp[2], last);
-        rows.push({ d: pad2(dd) + "/" + pad2(mo + 1) + "/" + yy, i: i + 1, v: p.vals[i] / 100 });
-      }
-      ov.remove(); printPromissoria(cli, c, p, rows);
+      const x = unitFor(); ev.target.disabled = true;
+      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100 });
+      if (error) { alert("Erro ao salvar: " + error.message); ev.target.disabled = false; return; }
+      ov.remove(); promView(cli, c, { first: f, n: x.n, v: x.u / 100 });
+    });
+  }
+  function promWaText(cli, c, s, rows) {
+    const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const L = ["*Lafayette Modas*", "Promissória nº " + c.numero, "Cliente: " + cli.nome, "Data da compra: " + dateF(c.data), "Valor da compra: R$ " + f2(c.valor), "Parcelas: " + s.n + "x", "", "*Vencimentos:*"];
+    rows.forEach((r) => L.push(r.i + "/" + s.n + " - " + r.d + " - R$ " + f2(r.v) + (r.pg >= r.v - 0.004 ? " ✅ pago" : r.pg > 0 ? " (pago R$ " + f2(r.pg) + ")" : "")));
+    L.push("", "*Saldo: R$ " + f2(c.saldo) + "*", "", "Obrigada pela preferência!");
+    return L.join("\n");
+  }
+  function promView(cli, c, s) {
+    const old = document.getElementById("crPromModal"); if (old) old.remove();
+    const rows = promRows(c, s), f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const ov = document.createElement("div"); ov.id = "crPromModal";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:480px;width:100%;max-height:92vh;overflow:auto;padding:18px;border:1px solid #e8dcc8"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><button type="button" class="secondary" id="pvX">Fechar</button></div>' +
+      '<div class="hint-text" style="margin:6px 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · " + money(c.valor) + " · " + s.n + "x de " + money(s.v) + '</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:.9rem"><thead><tr><th style="text-align:left">Vencimento</th><th>Parc.</th><th style="text-align:right">Valor</th><th style="text-align:right">Pagamento</th></tr></thead><tbody>' +
+      rows.map((r) => { const ok = r.pg >= r.v - 0.004; return '<tr style="border-top:1px solid #efe6d3' + (ok ? ";background:#eef8f0" : "") + '"><td style="padding:5px 0">' + r.d + '</td><td style="text-align:center">' + r.i + '</td><td style="text-align:right">' + f2(r.v) + '</td><td style="text-align:right;font-weight:600;color:' + (ok ? "#1c6b2c" : r.pg > 0 ? "#8a5a00" : "#777") + '">' + f2(r.pg) + (ok ? " ✓" : "") + "</td></tr>"; }).join("") + '</tbody></table>' +
+      '<div style="display:flex;justify-content:space-between;margin:10px 0 2px"><span class="hint-text" style="margin:0">Pago: ' + money(c.pago) + '</span><strong>Saldo: ' + money(c.saldo) + '</strong></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir / PDF (2 vias)</button><button type="button" id="pvWa" style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">Enviar WhatsApp</button><button type="button" class="secondary" id="pvEdit">Alterar vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector("#" + id);
+    q("pvX").addEventListener("click", () => ov.remove());
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    q("pvPrint").addEventListener("click", () => printPromissoria(cli, c, { n: s.n, unit: Math.round(s.v * 100) }, rows));
+    q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s));
+    q("pvWa").addEventListener("click", () => {
+      let ph = phoneOf(cli);
+      if (ph.length < 10) { q("pvMsg").className = "cl-msg cl-err"; q("pvMsg").textContent = "Cliente sem telefone válido cadastrado."; return; }
+      if (!/^55/.test(ph) || ph.length < 12) ph = "55" + ph;
+      window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(promWaText(cli, c, s, rows)), "_blank");
     });
   }
   function printPromissoria(cli, c, p, rows) {
@@ -339,7 +383,7 @@
       '<div class="ln"><b>Data da Compra:</b> ' + dateF(c.data) + '</div><div class="ln"><b>Valor Compra:</b> ' + f2(c.valor) + '</div><div class="ln"><b>Loja:</b> Hevelin Zimmermann de Aguiar</div><hr>' +
       '<div class="txt">Reconheço a dívida que pagarei nas datas discriminadas e declaro que resido no endereço</div>' +
       '<div class="ass">Assinatura:</div><table><tr><th>Data Vencimento</th><th>Parcela</th><th>Valor</th><th>Pagamento</th></tr>' +
-      rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td><td>0,00</td></tr>").join("") + '</table>' +
+      rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td><td>" + f2(r.pg || 0) + "</td></tr>").join("") + '</table>' +
       '<div class="obs"><b>OBS:</b></div><div class="ft">email: lafayettemodas@gmail.com<br>Av. Presidente Kennedy - 698 - loja 25 - Campinas - SC<br>(48) - 3241-1291</div></div>';
     w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>' +
       '@page{size:100mm 180mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}' +
