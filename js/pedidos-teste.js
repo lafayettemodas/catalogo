@@ -15,7 +15,7 @@
   const splitCsv = (v) => (v || "").split(",").map((s) => s.trim()).filter(Boolean);
   const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const fmtDate = (d) => { if (!d) return "-"; const [y, m, dd] = String(d).slice(0, 10).split("-"); return dd + "/" + m + "/" + y; };
-  const PAGAMENTOS = ["Dinheiro", "PIX", "Cartão de crédito", "Cartão de débito", "Crediário", "Transferência", "Outro"];
+  const PAGAMENTOS = ["Dinheiro", "PIX", "Cartão de crédito", "Cartão de débito", "Crediário", "Boleto", "Transferência", "Outro"];
   const STATUS_LABEL = { aberto: "Em aberto", confirmado: "Confirmado", cancelado: "Cancelado" };
 
   let items = [];          // itens do pedido em edição
