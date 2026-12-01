@@ -122,7 +122,8 @@
       const m = pmap[c.pedido_id]; let n = m ? m.n : 0, v = m ? m.v : 0;
       if (!n) { const mm = String(c.observacoes || "").match(/(\d+)\s*[x×]\s*([\d.,]+)?/i); if (mm) { n = parseInt(mm[1], 10); v = mm[2] ? parseFloat(mm[2].replace(/\./g, "").replace(",", ".")) : 0; } }
       if (!n) n = 1; if (!(v > 0)) v = Number(c.valor) / n;
-      const pays = []; (r.pagamentos || []).forEach((p) => (p.distribuicao || []).forEach((d) => { if (String(d.numero) === String(c.numero)) pays.push({ d: String(p.data).slice(0, 10), v: Number(d.valor), f: p.forma }); })); pays.sort((x, y) => x.d.localeCompare(y.d));
+      const pays = []; (r.pagamentos || []).forEach((p) => { const isEnt = p.obs === "Entrada da promissória"; (p.distribuicao || []).forEach((d) => { if (String(d.numero) === String(c.numero)) { if (isEnt) pays.entForma = p.forma; else pays.push({ d: String(p.data).slice(0, 10), v: Number(d.valor), f: p.forma }); } }); }); pays.sort((x, y) => x.d.localeCompare(y.d));
+      pays.reload = () => render(box, cli);
       promissoria(cli, c, n, v, pays);
     }));
     const simBtn = box.querySelector("#crSim");
@@ -335,11 +336,12 @@
     const ov = document.createElement("div"); ov.id = "crPromModal";
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px;border:1px solid #e8dcc8"><h3 style="margin:0 0 8px;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><div class="hint-text" style="margin:0 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · " + money(c.valor) + '</div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px;margin:0"><label>Entrada (R$)</label><input type="text" inputmode="decimal" id="pmEnt" placeholder="0,00" value="' + (entIni > 0 ? entIni.toFixed(2).replace(".", ",") : "") + '"></div><div class="field" style="flex:1 1 140px;margin:0"><label>Data da entrada</label><input type="date" id="pmEntD" value="' + entD0 + '"></div></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px;margin:0"><label>Entrada (R$)</label><input type="text" inputmode="decimal" id="pmEnt" placeholder="0,00" value="' + (entIni > 0 ? entIni.toFixed(2).replace(".", ",") : "") + '"></div><div class="field" style="flex:1 1 140px;margin:0"><label>Data da entrada</label><input type="date" id="pmEntD" value="' + entD0 + '"></div><div class="field" style="flex:1 1 110px;margin:0"><label>Forma</label><select id="pmEntF"><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select></div></div>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><div class="field" style="flex:1 1 150px;margin:0"><label>Vencimento da 1ª parcela</label><input type="date" id="pmFirst" value="' + first0 + '"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="pmN" value="' + nIni + '"></div></div>' +
       '<div id="pmInfo" class="hint-text" style="margin:8px 0 4px"></div><div class="hint-text" style="margin:0 0 12px">As parcelas são só o combinado. Os pagamentos, de qualquer valor, abatem do total.</div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pmX">Cancelar</button><button type="button" class="primary" id="pmGo">Salvar e abrir</button></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
+    q("pmEntF").value = (pays && pays.entForma) || "Dinheiro";
     const calc = () => {
       const n = Math.max(1, Math.min(24, parseInt(q("pmN").value, 10) || 1)), entV = parseBR(q("pmEnt").value), ent = entV > 0 ? entV : 0, entC = Math.round(ent * 100), tot = Math.round(Number(c.valor) * 100);
       const u = (n === nIni && vIni > 0 && Math.abs(ent - entIni) < 0.005) ? Math.round(vIni * 100) : Math.round((tot - entC) / n);
@@ -353,9 +355,9 @@
       const f = q("pmFirst").value; if (!f) { alert("Informe o vencimento da 1ª parcela."); return; }
       const x = calc(); if (x.bad) { alert("A entrada não pode ser maior que o total."); return; }
       const ed = q("pmEntD").value || String(c.data).slice(0, 10); ev.target.disabled = true;
-      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100, p_entrada: x.ent, p_entrada_data: x.ent > 0 ? ed : null });
+      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100, p_entrada: x.ent, p_entrada_data: x.ent > 0 ? ed : null, p_forma: q("pmEntF").value });
       if (error) { alert("Erro ao salvar: " + error.message); ev.target.disabled = false; return; }
-      ov.remove(); promView(cli, c, { first: f, n: x.n, v: x.u / 100, ent: x.ent, entD: x.ent > 0 ? ed : null, pays: pays || [] });
+      ov.remove(); if (pays && pays.reload) pays.reload(); promView(cli, c, { first: f, n: x.n, v: x.u / 100, ent: x.ent, entD: x.ent > 0 ? ed : null, pays: pays || [] });
     });
   }
   function promView(cli, c, s) {
