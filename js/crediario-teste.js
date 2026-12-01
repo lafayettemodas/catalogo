@@ -374,37 +374,15 @@
       '<div style="margin:10px 0 2px;border-top:2px solid #e8dcc8;padding-top:8px"><div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Total</span><span>' + money(c.valor) + '</span></div>' +
       (ex.ent ? '<div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Entrada</span><span>- ' + money(ex.ent.v) + '</span></div>' : "") +
       '<div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Pagamentos</span><span>- ' + money(ex.pago) + '</span></div><div style="display:flex;justify-content:space-between;font-size:1.05rem"><strong>Saldo devedor</strong><strong style="color:' + (ex.saldo > 0 ? "#b3452f" : "#1c6b2c") + '">' + money(ex.saldo) + '</strong></div></div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvDir" title="Escolher a pasta onde o PDF é salvo ao imprimir">Pasta de impressão</button><button type="button" class="secondary" id="pvEdit">Alterar entrada / vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvEdit">Alterar entrada / vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
     q("pvX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
-    q("pvDir").addEventListener("click", async () => { const m = q("pvMsg"); m.className = "cl-msg"; try { const d = await promDir(true); m.textContent = d ? "Pasta escolhida: " + d.name : ""; } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível escolher a pasta: " + ((e && e.message) || e); } } });
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s, s.pays));
     let file = null, fileAll = null;
-    q("pvPrint").addEventListener("click", async () => {
-      const m = q("pvMsg"); m.className = "cl-msg"; let dir = null;
-      const helper = await promPing();
-      if (!helper) {
-        if (window.showDirectoryPicker) { try { dir = await promDir(false); } catch (e) { if (!e || e.name !== "AbortError") { m.className = "cl-msg cl-err"; m.textContent = "Pasta indisponível: " + ((e && e.message) || e); } } }
-        else m.textContent = "Programa de salvamento não está ativo neste computador.";
-      }
-      printPromissoria(cli, c, plan, rows);
-      if (!helper && !dir) return;
-      for (let i = 0; i < 40 && !fileAll; i++) await new Promise((r) => setTimeout(r, 300));
-      if (!fileAll) return;
-      const nome = ("Promissoria " + c.numero + " - " + String(cli.nome || "").toUpperCase()).replace(/[\\\\/:*?"<>|]/g, " ").replace(/\\s+/g, " ").trim() + ".pdf";
-      try {
-        if (helper) {
-          const rs = await fetch(PROM_HELPER + "/salvar", { method: "POST", headers: { "X-Nome": encodeURIComponent(nome), "Content-Type": "application/pdf" }, body: fileAll });
-          if (!rs.ok) throw new Error("o programa respondeu " + rs.status);
-          m.className = "cl-msg"; m.textContent = "PDF salvo em IMPRESSÃO CREDIARIO: " + nome;
-        } else {
-          const fh = await dir.getFileHandle(nome, { create: true }), wr = await fh.createWritable(); await wr.write(fileAll); await wr.close();
-          m.className = "cl-msg"; m.textContent = "PDF salvo na pasta " + dir.name + ": " + nome;
-        }
-      } catch (e) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível salvar: " + ((e && e.message) || e); }
-    });
+    let file = null, fileAll = null;
+    q("pvPrint").addEventListener("click", () => { printPromissoria(cli, c, plan, rows); });
     promPdf(cli, c, plan, rows, "cliente").then((blob) => {
       file = new File([blob], "promissoria-" + c.numero + "-cliente.pdf", { type: "application/pdf" });
       const w = q("pvWa"); if (!w) return;
