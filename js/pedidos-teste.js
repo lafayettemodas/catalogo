@@ -166,7 +166,7 @@
 
     $("pvPagto").innerHTML = '<option value="">Selecione...</option>' + PAGAMENTOS.map((p) => `<option>${esc(p)}</option>`).join("");
 
-    window.__pvTogParc = () => { $("pvParcBox").style.display = $("pvPagto").value === "Crediário" ? "" : "none"; window.__pvParcVal(); };
+    window.__pvTogParc = () => { $("pvParcBox").style.display = "none"; window.__pvParcVal(); };
     window.__pvParcVal = () => { const n = Math.max(1, Math.min(24, parseInt($("pvParc").value, 10) || 1)); const tot = parseFloat(String($("pvTotal").textContent).replace(/[^0-9,]/g, "").replace(",", ".")) || 0; const v = $("pvParcValor"); if (v.dataset.m !== "1") v.value = (tot / n).toFixed(2); };
     $("pvParc").addEventListener("input", () => { $("pvParcValor").dataset.m = ""; window.__pvParcVal(); });
     $("pvParcValor").addEventListener("input", () => { $("pvParcValor").dataset.m = "1"; });
@@ -727,8 +727,8 @@
       cliente_telefone: $("pvTelefone").value.trim() || null,
       forma_pagamento: $("pvPagto").value,
       observacoes: $("pvObs").value.trim() || null,
-      parcela_valor: ($("pvPagto").value === "Crediário" && $("pvParcValor").value !== "") ? Math.round(Number($("pvParcValor").value) * 100) / 100 : null,
-      parcelas: ($("pvPagto").value === "Crediário") ? Math.max(1, Math.min(24, parseInt($("pvParc").value, 10) || 1)) : null,
+      parcela_valor: ($("pvPagto").value === "Crediário" && $("pvParcValor").value !== "" && $("pvParcValor").dataset.m === "1") ? Math.round(Number($("pvParcValor").value) * 100) / 100 : null,
+      parcelas: ($("pvPagto").value === "Crediário" && $("pvParcValor").dataset.m === "1") ? Math.max(1, Math.min(24, parseInt($("pvParc").value, 10) || 1)) : null,
       desconto_tipo: t.tipo, desconto_valor: t.dv,
       subtotal: t.subtotal, desconto_total: t.desc, total: t.total,
       updated_at: new Date().toISOString()
