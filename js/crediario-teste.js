@@ -22,11 +22,11 @@
   }
   const trashBtn = (id) => !MAIN_ADMIN ? "" : '<button type="button" data-delpg="' + esc(id) + '" title="Excluir pagamento" aria-label="Excluir pagamento" style="border:0;background:none;cursor:pointer;color:#c0392b;padding:4px;line-height:0">' + TRASH + "</button>";
   // janela de senha para excluir pagamento (a senha e validada no banco de dados)
-  function askPassword(texto) {
+  function askPassword(texto, titulo) {
     return new Promise((resolve) => {
       const ov = document.createElement("div");
       ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:99999";
-      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:400px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.3)"><h4 style="margin:0 0 8px">Excluir pagamento</h4><p class="hint-text" style="margin:0 0 10px" id="pwTxt"></p><input type="password" id="pwIn" placeholder="Senha do administrador" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="secondary" id="pwNo">Cancelar</button><button type="button" id="pwOk" style="background:#b3452f;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer">Excluir</button></div></div>';
+      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:400px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.3)"><h4 style="margin:0 0 8px">' + esc(titulo || "Excluir pagamento") + '</h4><p class="hint-text" style="margin:0 0 10px" id="pwTxt"></p><input type="password" id="pwIn" placeholder="Senha do administrador" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="secondary" id="pwNo">Cancelar</button><button type="button" id="pwOk" style="background:#b3452f;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer">Excluir</button></div></div>';
       document.body.appendChild(ov);
       ov.querySelector("#pwTxt").textContent = texto;
       const inp = ov.querySelector("#pwIn"); inp.focus();
@@ -328,7 +328,7 @@
     const pays = s.pays || [], pago = pays.reduce((a, x) => a + Number(x.v || 0), 0), ent = s.ent || 0;
     return { ent: ent > 0 ? { d: dateF(s.entD || c.data), v: ent } : null, pays: pays, pago: pago, saldo: Math.round((Number(c.valor) - ent - pago) * 100) / 100 };
   }
-  function promEdit(cli, c, n0, v0, cur, pays) {
+  function promEdit(cli, c, n0, v0, cur, pays, senha) {
     const old = document.getElementById("crPromModal"); if (old) old.remove();
     const dt0 = String(c.data).slice(0, 10).split("-").map(Number);
     let y1 = dt0[0], m1 = dt0[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
@@ -355,7 +355,7 @@
       const f = q("pmFirst").value; if (!f) { alert("Informe o vencimento da 1ª parcela."); return; }
       const x = calc(); if (x.bad) { alert("A entrada não pode ser maior que o total."); return; }
       const ed = q("pmEntD").value || String(c.data).slice(0, 10); ev.target.disabled = true;
-      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100, p_entrada: x.ent, p_entrada_data: x.ent > 0 ? ed : null, p_forma: q("pmEntF").value });
+      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100, p_entrada: x.ent, p_entrada_data: x.ent > 0 ? ed : null, p_forma: q("pmEntF").value, p_senha: senha || null });
       if (error) { alert("Erro ao salvar: " + error.message); ev.target.disabled = false; return; }
       ov.remove(); if (pays && pays.reload) pays.reload(); promView(cli, c, { first: f, n: x.n, v: x.u / 100, ent: x.ent, entD: x.ent > 0 ? ed : null, pays: pays || [] });
     });
@@ -381,7 +381,7 @@
     const q = (id) => ov.querySelector("#" + id);
     q("pvX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
-    q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s, s.pays));
+    q("pvEdit").addEventListener("click", async () => { const sn = await askPassword("Para alterar a entrada ou o vencimento, digite a senha do administrador.", "Alterar promissória"); if (!sn) return; const { data: ok, error: er } = await supabaseClient.rpc("promissoria_senha_ok", { p_senha: sn }); if (er) { alert("Erro: " + er.message); return; } if (!ok) { alert("Senha incorreta."); return; } promEdit(cli, c, s.n, s.v, s, s.pays, sn); });
     let file = null, fileAll = null;
     
     q("pvPrint").addEventListener("click", () => { printPromissoria(cli, c, plan, rows); });
