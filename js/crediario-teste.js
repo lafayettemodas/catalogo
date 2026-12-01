@@ -381,7 +381,7 @@
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
     q("pvEdit").addEventListener("click", () => promEdit(cli, c, s.n, s.v, s, s.pays));
     let file = null, fileAll = null;
-    let file = null, fileAll = null;
+    
     q("pvPrint").addEventListener("click", () => { printPromissoria(cli, c, plan, rows); });
     promPdf(cli, c, plan, rows, "cliente").then((blob) => {
       file = new File([blob], "promissoria-" + c.numero + "-cliente.pdf", { type: "application/pdf" });
