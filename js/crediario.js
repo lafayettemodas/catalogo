@@ -22,11 +22,11 @@
   }
   const trashBtn = (id) => !MAIN_ADMIN ? "" : '<button type="button" data-delpg="' + esc(id) + '" title="Excluir pagamento" aria-label="Excluir pagamento" style="border:0;background:none;cursor:pointer;color:#c0392b;padding:4px;line-height:0">' + TRASH + "</button>";
   // janela de senha para excluir pagamento (a senha e validada no banco de dados)
-  function askPassword(texto) {
+  function askPassword(texto, titulo) {
     return new Promise((resolve) => {
       const ov = document.createElement("div");
       ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:99999";
-      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:400px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.3)"><h4 style="margin:0 0 8px">Excluir pagamento</h4><p class="hint-text" style="margin:0 0 10px" id="pwTxt"></p><input type="password" id="pwIn" placeholder="Senha do administrador" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="secondary" id="pwNo">Cancelar</button><button type="button" id="pwOk" style="background:#b3452f;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer">Excluir</button></div></div>';
+      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;max-width:400px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.3)"><h4 style="margin:0 0 8px">' + esc(titulo || "Excluir pagamento") + '</h4><p class="hint-text" style="margin:0 0 10px" id="pwTxt"></p><input type="password" id="pwIn" placeholder="Senha do administrador" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="secondary" id="pwNo">Cancelar</button><button type="button" id="pwOk" style="background:#b3452f;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer">Excluir</button></div></div>';
       document.body.appendChild(ov);
       ov.querySelector("#pwTxt").textContent = texto;
       const inp = ov.querySelector("#pwIn"); inp.focus();
@@ -52,9 +52,12 @@
     const pmap = {};
     try { const ids = (r.compras || []).map((c) => c.pedido_id).filter(Boolean); if (ids.length) { const { data: pp } = await supabaseClient.from("pedidos").select("id, parcelas, parcela_valor, total").in("id", ids); (pp || []).forEach((p) => { if (p.parcelas) pmap[p.id] = { n: p.parcelas, v: p.parcela_valor != null ? Number(p.parcela_valor) : Number(p.total) / p.parcelas }; }); const { data: px } = await supabaseClient.from("pedido_parcelas").select("pedido_id, parcelas, parcela_valor").in("pedido_id", ids); (px || []).forEach((p) => { const tot = ((r.compras || []).find((c) => c.pedido_id === p.pedido_id) || {}).valor; pmap[p.pedido_id] = { n: p.parcelas, v: p.parcela_valor != null ? Number(p.parcela_valor) : Number(tot) / p.parcelas }; }); } } catch (e) { }
     const parcBtn = (c) => ' <button type="button" data-pe="' + esc(c.pedido_id) + '" title="Editar parcelas" style="border:1px solid #d9c9a8;background:#fff;border-radius:6px;cursor:pointer;padding:0 6px;font-size:.8rem">✎</button>';
-    const parcTxt0 = (c) => { const m = pmap[c.pedido_id]; if (!m) { const mm = String(c.observacoes || "").match(/(\d+\s*\+\s*)?\d+\s*[x×]\s*[\d.,]*/i); return mm ? esc(mm[0].trim()) : "-"; } const f = (x) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const rest = (Number(c.saldo) > 0 && m.v > 0) ? Math.ceil(Number(c.saldo) / m.v - 1e-9) : 0; return m.n + "x " + f(m.v) + (rest ? '<br><small class="hint-text">saldo = ' + rest + " parcela(s)</small>" : ""); };
-    const parcPlain = (c) => { const m = pmap[c.pedido_id]; if (m) return m.n + "x " + m.v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const mm = String(c.observacoes || "").match(/(\d+\s*\+\s*)?\d+\s*[x×]\s*[\d.,]*/i); return mm ? mm[0].trim() : ""; };
-    const parcTxt = (c) => '<span data-pt="' + esc(c.pedido_id) + '">' + parcTxt0(c) + "</span>" + parcBtn(c);
+    const parcTxt0 = (c) => { const pt0 = promTxt(c); if (pt0) return esc(pt0); const m = pmap[c.pedido_id]; if (!m) { const mm = String(c.observacoes || "").match(/(\d+\s*\+\s*)?\d+\s*[x×]\s*[\d.,]*/i); return mm ? esc(mm[0].trim()) : "-"; } const f = (x) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const rest = (Number(c.saldo) > 0 && m.v > 0) ? Math.ceil(Number(c.saldo) / m.v - 1e-9) : 0; return m.n + "x " + f(m.v) + (rest ? '<br><small class="hint-text">saldo = ' + rest + " parcela(s)</small>" : ""); };
+    const promMap = {};
+    try { const ids2 = (r.compras || []).map((c) => c.pedido_id).filter(Boolean); if (ids2.length) { const { data: prm } = await supabaseClient.from("pedido_promissoria").select("pedido_id, parcelas, parcela_valor, entrada_valor").in("pedido_id", ids2); (prm || []).forEach((p) => { promMap[p.pedido_id] = p; if (p.parcelas && p.parcela_valor != null) pmap[p.pedido_id] = { n: p.parcelas, v: Number(p.parcela_valor) }; }); } } catch (e) { }
+    const promTxt = (c) => { const pm = promMap[c.pedido_id]; if (!pm) return ""; const f = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const n = pm.parcelas, tot = Math.round(Number(c.valor) * 100), ent = Number(pm.entrada_valor) || 0, entC = Math.round(ent * 100), u = pm.parcela_valor != null ? Math.round(Number(pm.parcela_valor) * 100) : Math.round((tot - entC) / n), last = tot - entC - u * (n - 1); let s = ent > 0 ? "Entrada " + f(ent) + " + " : ""; s += (n === 1 || last === u) ? n + "x " + f(u / 100) : (n - 1) + "x " + f(u / 100) + " + 1x " + f(last / 100); return s; };
+    const parcPlain = (c) => { const pt = promTxt(c); if (pt) return pt; const m = pmap[c.pedido_id]; if (m) return m.n + "x " + m.v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const mm = String(c.observacoes || "").match(/(\d+\s*\+\s*)?\d+\s*[x×]\s*[\d.,]*/i); return mm ? mm[0].trim() : ""; };
+    const parcTxt = (c) => '<span data-pt="' + esc(c.pedido_id) + '">' + parcTxt0(c) + "</span>";
     const hojeP = (r.pagamentos || []).filter((p) => String(p.data).slice(0, 10) === today());
     const hojeTot = hojeP.reduce((a, p) => a + Number(p.valor || 0), 0);
     const comprasTab = (r.compras || []).filter((c) => !/quit/i.test(c.situacao)).sort((a, b) => String(b.data).localeCompare(String(a.data)) || Number(b.numero) - Number(a.numero));
@@ -92,7 +95,7 @@
     if (saldo > 0) {
       h += '<div style="border:1px solid #c9dff2;background:#fff;border-radius:12px;padding:12px;margin:10px 0"><strong>Registrar pagamento</strong><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">' +
         '<div class="field" style="flex:1 1 230px;margin:0"><label>Abater de</label><select id="crModo"><option value="total">Saldo total (compras mais antigas primeiro)</option><option value="pedido">Uma compra específica</option></select></div>' +
-        '<div class="field" id="crPedWrap" style="flex:2 1 300px;margin:0;display:none"><label>Compra</label><select id="crPed">' + abertas.map((c) => '<option value="' + esc(c.pedido_id) + '">#' + c.numero + " - " + dateF(c.data) + (parcPlain(c) ? " - " + parcPlain(c) : "") + "</option>").join("") + "</select></div>" +
+        '<div class="field" id="crPedWrap" style="flex:5 1 520px;min-width:300px;margin:0;display:none"><label>Compra</label><select id="crPed" style="width:100%">' + abertas.map((c) => '<option value="' + esc(c.pedido_id) + '">#' + c.numero + " - " + dateF(c.data) + (parcPlain(c) ? " - " + parcPlain(c) : "") + "</option>").join("") + "</select></div>" +
         '<div class="field" style="flex:1 1 130px;margin:0"><label>Valor (R$)</label><input type="text" id="crVal" inputmode="decimal" placeholder="0,00"></div>' +
         '<div class="field" style="flex:1 1 130px;margin:0"><label>Forma</label><select id="crForma"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select></div>' +
         '<div class="field" style="flex:1 1 140px;margin:0"><label>Data</label><input type="date" id="crData" readonly tabindex="-1" style="pointer-events:none;background:#f3efe9"></div>' +
@@ -101,7 +104,7 @@
     }
     h += "<h5 style=\"margin:14px 0 6px\">Compras no crediário</h5>";
     h += comprasTab.length ? '<div class="table-wrap"><table style="min-width:0"><thead><tr><th>Pedido</th><th>Data</th><th>Valor</th><th>Abatido</th><th>Saldo</th><th>Parcelas</th><th>Situação</th><th></th></tr></thead><tbody>' +
-      comprasTab.map((c) => "<tr><td>#" + c.numero + "</td><td>" + dateF(c.data) + "</td><td>" + money(c.valor) + "</td><td>" + money(c.pago) + "</td><td>" + money(c.saldo) + "</td><td>" + parcTxt(c) + "</td><td>" + badge(c.situacao) + '</td><td><button type="button" class="primary" data-pv="' + esc(c.pedido_id) + '">Ver</button></td></tr>').join("") + "</tbody></table></div>" :
+      comprasTab.map((c) => "<tr><td>#" + c.numero + "</td><td>" + dateF(c.data) + "</td><td>" + money(c.valor) + "</td><td>" + money(c.pago) + "</td><td>" + money(c.saldo) + "</td><td>" + parcTxt(c) + "</td><td>" + badge(c.situacao) + '</td><td><div style="display:flex;flex-direction:column;gap:4px;align-items:stretch"><button type="button" class="primary" style="width:72%;align-self:center;padding:4px 8px;font-size:.74rem;white-space:nowrap" data-pv="' + esc(c.pedido_id) + '">Compra</button><button type="button" class="primary" style="width:100%;padding:6px 10px;font-size:.8rem;white-space:nowrap" data-prom="' + esc(c.pedido_id) + '" title="Gerar promissória 10 x 18 cm">Gerar Promissória</button></div></td></tr>').join("") + "</tbody></table></div>" :
       '<p class="hint-text">Nenhuma compra em aberto no crediário. As compras quitadas ficam no histórico de compras.</p>';
     h += "<h5 style=\"margin:14px 0 6px\">Pagamentos recebidos</h5>";
     h += r.pagamentos.length ? '<div class="table-wrap"><table style="min-width:0"><thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Abatido de</th><th>Obs.</th><th>Comprovante</th><th></th></tr></thead><tbody>' +
@@ -114,6 +117,15 @@
     if (!pc && card && card.parentNode) { pc = document.createElement("div"); pc.id = "fcPagCard"; pc.style.cssText = "border:1px solid #e7e2da;background:#fff;border-radius:14px;padding:16px;margin:14px 0"; card.parentNode.insertBefore(pc, card.nextSibling); }
     if (pc) { pc.style.display = ""; pc.innerHTML = '<h4 style="margin:0 0 10px">Pagamentos recebidos</h4>' + pagHtml; }
     box.querySelectorAll("button[data-pv]").forEach((b) => b.addEventListener("click", () => { if (window.pvOpenOrder) window.pvOpenOrder(b.dataset.pv); }));
+    box.querySelectorAll("button[data-prom]").forEach((b) => b.addEventListener("click", () => {
+      const c = (r.compras || []).find((x) => x.pedido_id === b.dataset.prom); if (!c) return;
+      const m = pmap[c.pedido_id]; let n = m ? m.n : 0, v = m ? m.v : 0;
+      if (!n) { const mm = String(c.observacoes || "").match(/(\d+)\s*[x×]\s*([\d.,]+)?/i); if (mm) { n = parseInt(mm[1], 10); v = mm[2] ? parseFloat(mm[2].replace(/\./g, "").replace(",", ".")) : 0; } }
+      if (!n) n = 1; if (!(v > 0)) v = Number(c.valor) / n;
+      const pays = []; (r.pagamentos || []).forEach((p) => { const isEnt = p.obs === "Entrada da promissória"; (p.distribuicao || []).forEach((d) => { if (String(d.numero) === String(c.numero)) { if (isEnt) pays.entForma = p.forma; else pays.push({ d: String(p.data).slice(0, 10), v: Number(d.valor), f: p.forma }); } }); }); pays.sort((x, y) => x.d.localeCompare(y.d));
+      pays.reload = () => render(box, cli);
+      promissoria(cli, c, n, v, pays);
+    }));
     const simBtn = box.querySelector("#crSim");
     if (simBtn) simBtn.addEventListener("click", () => {
       const old = document.getElementById("crSimModal"); if (old) old.remove();
@@ -285,6 +297,192 @@
       sess = { cid: null, list: [] };
     });
   }
+  // ---------- promissoria 10 x 18 cm (2 vias) ----------
+  const pad2 = (x) => String(x).padStart(2, "0");
+  async function promissoria(cli, c, n0, v0, pays) {
+    const { data: sv, error } = await supabaseClient.from("pedido_promissoria").select("primeiro_venc, parcelas, parcela_valor, entrada_valor, entrada_data").eq("pedido_id", c.pedido_id).maybeSingle();
+    if (error) { alert("Erro: " + error.message); return; }
+    if (sv) {
+      const ent = Number(sv.entrada_valor) || 0, n = sv.parcelas;
+      promView(cli, c, { first: String(sv.primeiro_venc).slice(0, 10), n: n, v: sv.parcela_valor != null ? Number(sv.parcela_valor) : (Number(c.valor) - ent) / n, ent: ent, entD: sv.entrada_data ? String(sv.entrada_data).slice(0, 10) : null, pays: pays || [] });
+      return;
+    }
+    promEdit(cli, c, n0, v0, null, pays || []);
+  }
+  // parcelas dividem (total - entrada); a ultima absorve a diferenca. Pagamentos NAO alteram as parcelas: so abatem o total.
+  function promPlan(c, n, unitC, entC) {
+    const fin = Math.round(Number(c.valor) * 100) - entC, vals = [];
+    for (let i = 0; i < n; i++) vals.push(i === n - 1 ? fin - unitC * (n - 1) : unitC);
+    return vals;
+  }
+  function promRows(c, s) {
+    const fp = s.first.split("-").map(Number), vals = promPlan(c, s.n, Math.round(s.v * 100), Math.round((s.ent || 0) * 100)), rows = [];
+    for (let i = 0; i < s.n; i++) {
+      let mo = fp[1] - 1 + i, yy = fp[0] + Math.floor(mo / 12); mo = mo % 12;
+      const last = new Date(yy, mo + 1, 0).getDate(), dd = Math.min(fp[2], last);
+      rows.push({ d: pad2(dd) + "/" + pad2(mo + 1) + "/" + yy, i: i + 1, v: vals[i] / 100 });
+    }
+    return rows;
+  }
+  function promExtra(c, s) {
+    const pays = s.pays || [], pago = pays.reduce((a, x) => a + Number(x.v || 0), 0), ent = s.ent || 0;
+    return { ent: ent > 0 ? { d: dateF(s.entD || c.data), v: ent } : null, pays: pays, pago: pago, saldo: Math.round((Number(c.valor) - ent - pago) * 100) / 100 };
+  }
+  function promEdit(cli, c, n0, v0, cur, pays, senha) {
+    const old = document.getElementById("crPromModal"); if (old) old.remove();
+    const dt0 = String(c.data).slice(0, 10).split("-").map(Number);
+    let y1 = dt0[0], m1 = dt0[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
+    const first0 = cur ? cur.first : y1 + "-" + pad2(m1) + "-10", nIni = cur ? cur.n : n0, vIni = cur ? cur.v : v0, entIni = cur ? (cur.ent || 0) : 0, entD0 = cur && cur.entD ? cur.entD : String(c.data).slice(0, 10);
+    const ov = document.createElement("div"); ov.id = "crPromModal";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px;border:1px solid #e8dcc8"><h3 style="margin:0 0 8px;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><div class="hint-text" style="margin:0 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · " + money(c.valor) + '</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px;margin:0"><label>Entrada (R$)</label><input type="text" inputmode="decimal" id="pmEnt" placeholder="0,00" value="' + (entIni > 0 ? entIni.toFixed(2).replace(".", ",") : "") + '"></div><div class="field" style="flex:1 1 140px;margin:0"><label>Data da entrada</label><input type="date" id="pmEntD" value="' + entD0 + '"></div><div class="field" style="flex:1 1 110px;margin:0"><label>Forma</label><select id="pmEntF"><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select></div></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><div class="field" style="flex:1 1 150px;margin:0"><label>Vencimento da 1ª parcela</label><input type="date" id="pmFirst" value="' + first0 + '"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="pmN" value="' + nIni + '"></div></div>' +
+      '<div id="pmInfo" class="hint-text" style="margin:8px 0 4px"></div><div class="hint-text" style="margin:0 0 12px">As parcelas são só o combinado. Os pagamentos, de qualquer valor, abatem do total.</div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pmX">Cancelar</button><button type="button" class="primary" id="pmGo">Salvar e abrir</button></div></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector("#" + id);
+    q("pmEntF").value = (pays && pays.entForma) || "Dinheiro";
+    const calc = () => {
+      const n = Math.max(1, Math.min(24, parseInt(q("pmN").value, 10) || 1)), entV = parseBR(q("pmEnt").value), ent = entV > 0 ? entV : 0, entC = Math.round(ent * 100), tot = Math.round(Number(c.valor) * 100);
+      const u = (n === nIni && vIni > 0 && Math.abs(ent - entIni) < 0.005) ? Math.round(vIni * 100) : Math.round((tot - entC) / n);
+      return { n: n, ent: ent, entC: entC, u: u, bad: entC > tot };
+    };
+    const info = () => { const x = calc(); if (x.bad) { q("pmInfo").textContent = "A entrada não pode ser maior que o total."; return; } const vals = promPlan(c, x.n, x.u, x.entC); q("pmInfo").textContent = (x.ent > 0 ? "Entrada " + money(x.ent) + " + " : "") + x.n + "x de " + money(x.u / 100) + (vals[x.n - 1] !== x.u ? " (última " + money(vals[x.n - 1] / 100) + ")" : ""); };
+    q("pmN").addEventListener("input", info); q("pmEnt").addEventListener("input", info); info();
+    q("pmX").addEventListener("click", () => ov.remove());
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    q("pmGo").addEventListener("click", async (ev) => {
+      const f = q("pmFirst").value; if (!f) { alert("Informe o vencimento da 1ª parcela."); return; }
+      const x = calc(); if (x.bad) { alert("A entrada não pode ser maior que o total."); return; }
+      const ed = q("pmEntD").value || String(c.data).slice(0, 10); ev.target.disabled = true;
+      const { error } = await supabaseClient.rpc("pedido_promissoria_salvar", { p_pedido: c.pedido_id, p_primeiro: f, p_parcelas: x.n, p_valor: x.u / 100, p_entrada: x.ent, p_entrada_data: x.ent > 0 ? ed : null, p_forma: q("pmEntF").value, p_senha: senha || null });
+      if (error) { alert("Erro ao salvar: " + error.message); ev.target.disabled = false; return; }
+      ov.remove(); if (pays && pays.reload) pays.reload(); promView(cli, c, { first: f, n: x.n, v: x.u / 100, ent: x.ent, entD: x.ent > 0 ? ed : null, pays: pays || [] });
+    });
+  }
+  function promView(cli, c, s) {
+    const old = document.getElementById("crPromModal"); if (old) old.remove();
+    const rows = promRows(c, s), ex = promExtra(c, s), f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const plan = { n: s.n, unit: Math.round(s.v * 100), ent: ex.ent, pays: ex.pays, pago: ex.pago, saldo: ex.saldo };
+    const ov = document.createElement("div"); ov.id = "crPromModal";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:480px;width:100%;max-height:92vh;overflow:auto;padding:18px;border:1px solid #e8dcc8"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#6b5a3e">Promissória #' + esc(c.numero) + '</h3><button type="button" class="secondary" id="pvX">Fechar</button></div>' +
+      '<div class="hint-text" style="margin:6px 0 10px">' + esc(cli.nome) + " · compra de " + dateF(c.data) + " · total " + money(c.valor) + '</div>' +
+      '<table style="width:100%;min-width:0;border-collapse:collapse;font-size:.9rem"><thead><tr><th style="text-align:left">Vencimento</th><th>Parc.</th><th style="text-align:right">Valor</th></tr></thead><tbody>' +
+      (ex.ent ? '<tr style="border-top:1px solid #efe6d3;background:#f6f1e6"><td style="padding:5px 0">' + ex.ent.d + '</td><td style="text-align:center">Entrada</td><td style="text-align:right">' + f2(ex.ent.v) + "</td></tr>" : "") +
+      rows.map((r) => '<tr style="border-top:1px solid #efe6d3"><td style="padding:5px 0">' + r.d + '</td><td style="text-align:center">' + r.i + '</td><td style="text-align:right">' + f2(r.v) + "</td></tr>").join("") + '</tbody></table>' +
+      '<h4 style="margin:14px 0 4px;color:#6b5a3e">Pagamentos recebidos</h4>' +
+      (ex.pays.length ? '<table style="width:100%;min-width:0;border-collapse:collapse;font-size:.9rem"><tbody>' + ex.pays.map((p) => '<tr style="border-top:1px solid #efe6d3"><td style="padding:4px 0">' + dateF(p.d) + '</td><td>' + esc(p.f || "") + '</td><td style="text-align:right;font-weight:600;color:#1c6b2c">' + f2(p.v) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint-text" style="margin:0">Nenhum pagamento registrado.</div>') +
+      '<div style="margin:10px 0 2px;border-top:2px solid #e8dcc8;padding-top:8px"><div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Total</span><span>' + money(c.valor) + '</span></div>' +
+      (ex.ent ? '<div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Entrada</span><span>- ' + money(ex.ent.v) + '</span></div>' : "") +
+      '<div style="display:flex;justify-content:space-between"><span class="hint-text" style="margin:0">Pagamentos</span><span>- ' + money(ex.pago) + '</span></div><div style="display:flex;justify-content:space-between;font-size:1.05rem"><strong>Saldo devedor</strong><strong style="color:' + (ex.saldo > 0 ? "#b3452f" : "#1c6b2c") + '">' + money(ex.saldo) + '</strong></div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="pvPrint">Imprimir (2 vias na folha)</button><button type="button" id="pvWa" disabled style="background:#25D366;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;opacity:.7">Preparando PDF...</button><button type="button" class="secondary" id="pvDl" disabled>Baixar PDF</button><button type="button" class="secondary" id="pvEdit">Alterar entrada / vencimento</button></div><div id="pvMsg" class="cl-msg" style="margin-top:6px"></div></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector("#" + id);
+    q("pvX").addEventListener("click", () => ov.remove());
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    q("pvEdit").addEventListener("click", async () => { const sn = await askPassword("Para alterar a entrada ou o vencimento, digite a senha do administrador.", "Alterar promissória"); if (!sn) return; const { data: ok, error: er } = await supabaseClient.rpc("promissoria_senha_ok", { p_senha: sn }); if (er) { alert("Erro: " + er.message); return; } if (!ok) { alert("Senha incorreta."); return; } promEdit(cli, c, s.n, s.v, s, s.pays, sn); });
+    let file = null, fileAll = null;
+    
+    q("pvPrint").addEventListener("click", () => { printPromissoria(cli, c, plan, rows); });
+    promPdf(cli, c, plan, rows, "cliente").then((blob) => {
+      file = new File([blob], "promissoria-" + c.numero + "-cliente.pdf", { type: "application/pdf" });
+      const w = q("pvWa"); if (!w) return;
+      w.disabled = false; w.style.opacity = "1"; w.textContent = "Enviar WhatsApp (PDF cliente)";
+    }).catch((e) => { const m = q("pvMsg"); if (m) { m.className = "cl-msg cl-err"; m.textContent = "Não foi possível gerar o PDF: " + ((e && e.message) || e); } });
+    promPdf(cli, c, plan, rows).then((blob) => { fileAll = new File([blob], "promissoria-" + c.numero + "-2vias.pdf", { type: "application/pdf" }); const d = q("pvDl"); if (d) d.disabled = false; }).catch(() => { });
+    const download = (fl) => { fl = fl || file; const u = URL.createObjectURL(fl), a = document.createElement("a"); a.href = u; a.download = fl.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+    q("pvDl").addEventListener("click", () => { if (fileAll) download(fileAll); });
+    q("pvWa").addEventListener("click", async () => {
+      if (!file) return; const msg = q("pvMsg"); msg.className = "cl-msg";
+      const txt = "*Lafayette Modas*\nPromissória nº " + c.numero + " - " + cli.nome + "\nSegue a sua via da promissória. Saldo devedor: " + money(ex.saldo) + ".";
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: txt }); msg.textContent = "Escolha o contato no WhatsApp."; } catch (e) { if (!e || e.name !== "AbortError") { msg.className = "cl-msg cl-err"; msg.textContent = "Erro ao compartilhar: " + ((e && e.message) || e); } }
+        return;
+      }
+      let ph = phoneOf(cli);
+      download(file);
+      if (ph.length >= 10) { if (!/^55/.test(ph) || ph.length < 12) ph = "55" + ph; window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(txt), "_blank"); }
+      msg.textContent = "O PDF foi baixado. No WhatsApp, anexe o arquivo " + file.name + " na conversa.";
+    });
+  }
+
+  // logo preto (sem depender de filtro CSS) + css/html do documento
+  let logoBlack = null;
+  function loadLogoBlack() {
+    if (logoBlack) return logoBlack;
+    logoBlack = new Promise((res) => {
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => { try { const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height); res(cv.toDataURL("image/png")); } catch (e) { res(im.src); } };
+      im.onerror = () => res(""); im.src = new URL("img/logo.png", location.href).href;
+    });
+    return logoBlack;
+  }
+  function promCss(P) {
+    return P + '*{box-sizing:border-box}' + P + '.sheet{width:200mm;height:180mm;display:flex;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}' +
+      P + '.pg{width:100mm;height:180mm;padding:5mm 5mm 4mm;overflow:hidden;font-size:9.5pt;position:relative;background:#fff}' + P + '.pg+.pg{border-left:.3mm dashed #888}' + P + '.sheet.cli{width:100mm}' +
+      P + '.logo{display:block;width:52mm;margin:0 auto 3mm}' + P + '.cmp{font-size:10pt;margin:3mm 0 1mm}' + P + '.cpf{display:flex;justify-content:space-between;font-size:10pt;margin-bottom:1mm}' +
+      P + 'hr{border:0;border-top:.5mm solid #000;margin:1.5mm 0}' + P + '.r2{display:flex;justify-content:space-between;margin:2.5mm 0 1.5mm;font-size:10pt}' + P + '.ln{margin:1.5mm 0;font-size:10pt}' + P + '.txt{margin:2mm 0 4mm;font-size:10pt;line-height:1.3}' +
+      P + '.ass{font-weight:700;font-size:12pt;border-bottom:.5mm solid #000;padding:6mm 0 .5mm;margin-bottom:3mm}' + P + 'table{width:100%;min-width:0;border-collapse:collapse;font-size:9.5pt}' + P + 'th{text-align:left;padding:1mm 2mm 1mm 0;font-size:10pt;font-weight:700;background:none;color:#000;border:0;text-transform:none;letter-spacing:normal;white-space:nowrap}' + P + 'td{padding:1.3mm 2mm 1.3mm 0;border:0;color:#000;letter-spacing:normal}' +
+      P + '.obs{margin:4mm 0 2mm;font-size:10pt}' + P + '.ft{text-align:center;font-size:8.5pt;line-height:1.35;position:absolute;left:5mm;right:5mm;bottom:4mm}' +
+      P + '.sum{margin-top:3mm;font-size:9pt;line-height:1.4}' + P + '.dense{font-size:8pt}' + P + '.dense td{padding:.4mm 0;font-size:8pt}' + P + '.dense .ass{padding-top:2mm}';
+  }
+  function promPages(cli, c, p, rows, logo, only) {
+    const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cpfEl = document.getElementById("fcCpf"), cpf = (cpfEl && cpfEl.value) || cli.cpf || "", dense = rows.length + (p.ent ? 1 : 0) > 11 ? " dense" : "";
+    const pays = p.pays || [], shown = pays.slice(-4);
+    const page = (via) => '<div class="pg' + dense + '">' + (logo ? '<img class="logo" src="' + logo + '" alt="Lafayette Moda Feminina">' : "") +
+      '<div class="cmp"><b>Comprador:</b> ' + esc(String(cli.nome || "").toUpperCase()) + '</div><div class="cpf"><span><b>CPF:</b> ' + esc(cpf) + '</span><span>' + via + '</span></div><hr>' +
+      '<div class="r2"><span><b>Promissória:</b> ' + esc(c.numero) + '</span><span><b>Parc:</b> ' + p.n + ' <b>de</b> ' + f2(p.unit / 100) + '</span></div>' +
+      '<div class="ln"><b>Data da Compra:</b> ' + dateF(c.data) + '</div><div class="ln"><b>Valor Compra:</b> ' + f2(c.valor) + (p.ent ? '&nbsp;&nbsp;<b>Entrada:</b> ' + f2(p.ent.v) : "") + '</div><div class="ln"><b>Loja:</b> Hevelin Zimmermann de Aguiar</div><hr>' +
+      '<div class="txt">Reconheço a dívida que pagarei nas datas discriminadas e declaro que resido no endereço</div>' +
+      '<div class="ass">Assinatura:</div><table><tr><th>Data Vencimento</th><th>Parcela</th><th>Valor</th></tr>' +
+      (p.ent ? "<tr><td>" + p.ent.d + "</td><td>Entrada</td><td>" + f2(p.ent.v) + "</td></tr>" : "") +
+      rows.map((r) => "<tr><td>" + r.d + "</td><td>" + r.i + "</td><td>" + f2(r.v) + "</td></tr>").join("") + '</table>' +
+      '<div class="sum"><b>Pagamentos:</b> ' + (shown.length ? shown.map((x) => dateF(x.d).slice(0, 5) + " R$ " + f2(x.v)).join(" · ") + (pays.length > shown.length ? " (+" + (pays.length - shown.length) + " anteriores)" : "") : "—") + '<br><b>Pago:</b> R$ ' + f2((p.pago || 0) + (p.ent ? p.ent.v : 0)) + ' &nbsp; <b>Saldo:</b> R$ ' + f2(p.saldo != null ? p.saldo : c.saldo) + '</div>' +
+      '<div class="ft">email: lafayettemodas@gmail.com<br>Av. Presidente Kennedy - 698 - loja 25 - Campinas - SC<br>(48) - 3241-1291</div></div>';
+    return only ? '<div class="sheet cli">' + page("Via do Cliente") + "</div>" : '<div class="sheet">' + page("Via do Cliente") + page("Via da Loja") + "</div>";
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) { res(); return; } const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("falha ao carregar " + src)); document.head.appendChild(s); });
+  }
+  async function promPdf(cli, c, p, rows, only) {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    const logo = await loadLogoBlack();
+    const host = document.createElement("div"); host.id = "promCap";
+    host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;width:" + (only ? "100mm" : "200mm") + ";height:180mm";
+    host.innerHTML = "<style>" + promCss("#promCap ") + "</style>" + promPages(cli, c, p, rows, logo, only);
+    document.body.appendChild(host);
+    try {
+      await Promise.all([...host.querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
+      const canvas = await window.html2canvas(host, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const pdf = only ? new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: [100, 180] }) : new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      if (only) pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 100, 180); else pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (297 - 200) / 2, (210 - 180) / 2, 200, 180);
+      return pdf.output("blob");
+    } finally { host.remove(); }
+  }
+  // pasta de impressao (File System Access API; guarda a escolha neste navegador)
+  const PROM_HELPER = "http://127.0.0.1:8765";
+  async function promPing() { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 1200); const rs = await fetch(PROM_HELPER + "/", { signal: ac.signal }); clearTimeout(t); return rs.ok; } catch (e) { return false; } }
+  const dbOpen = () => new Promise((res, rej) => { const q = indexedDB.open("lafayette_prom", 1); q.onupgradeneeded = () => q.result.createObjectStore("h"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const dbGet = async () => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h").objectStore("h").get("dir"); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); };
+  const dbSet = async (h) => { const db = await dbOpen(); return new Promise((res) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, "dir"); t.oncomplete = () => res(); t.onerror = () => res(); }); };
+  async function promDir(forcePick) {
+    let h = forcePick ? null : await dbGet();
+    if (h) { let p = await h.queryPermission({ mode: "readwrite" }); if (p !== "granted") p = await h.requestPermission({ mode: "readwrite" }); if (p === "granted") return h; }
+    h = await window.showDirectoryPicker({ id: "crediario-impressao", mode: "readwrite", startIn: "documents" });
+    await dbSet(h); return h;
+  }
+  async function printPromissoria(cli, c, p, rows) {
+    const logo = await loadLogoBlack();
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Promissória ' + esc(c.numero) + '</title><style>@page{size:A4 landscape;margin:0}body{margin:0;background:#fff}.wrap{padding-top:15mm;display:flex;justify-content:center}' + promCss("") + '</style></head><body><div class="wrap">' + promPages(cli, c, p, rows, logo) + '</div></body></html>';
+    const old = document.getElementById("promPrintFrame"); if (old) old.remove();
+    const f = document.createElement("iframe"); f.id = "promPrintFrame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* noop */ } }, 400); };
+    f.srcdoc = html; document.body.appendChild(f);
+  }
+
   function sendWa(cli, p) {
     if (!p) return;
     let ph = phoneOf(cli);
