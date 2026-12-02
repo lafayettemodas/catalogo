@@ -287,7 +287,7 @@
     q("bmX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
     const save = async () => { const rows = readRows(); if (!rows.length || rows.some((r) => !r.d || !(r.v > 0))) { alert("Preencha vencimento e valor de todas as parcelas."); return null; } if (!pid) { alert("Pedido não encontrado."); return null; } const { error } = await supabaseClient.rpc("pedido_boleto_salvar", { p_pedido: pid, p_parcelas: rows }); if (error) { alert("Erro ao salvar: " + error.message); return null; } q("bmMsg").textContent = "Salvo."; return rows; };
-    q("bmSave").addEventListener("click", save);
+    q("bmSave").addEventListener("click", async () => { const rr = await save(); if (rr) ov.remove(); });
     q("bmPrint").addEventListener("click", async () => {
       const rows = await save(); if (!rows) return;
       const logo = await logoBlack();
