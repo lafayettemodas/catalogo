@@ -252,8 +252,11 @@
       '<p><b>O comprador reconhece que possui os débitos acima e que pagará ao vendedor nas datas discriminados. Se não houver pagamento das parcelas até a data irá gerar multa de 2% e serão efetuados procedimentos de cobrança, negativação e protesto.</b></p>' +
       '<p style="margin-top:6mm;text-align:left">São José, ' + hj + '</p><div class="sig">COMPRADOR: ______________________________________</div></body></html>';
   }
-  window.clBoletoModal = function (p) {
+  window.clBoletoModal = async function (p) {
     const old = document.getElementById("clBolModal"); if (old) old.remove();
+    let pid = p.id || p.pedido_id; if (!pid) { const { data: pe } = await supabaseClient.from("pedidos").select("id").eq("numero", p.numero).maybeSingle(); pid = pe && pe.id; }
+    let saved = null; if (pid) { const { data: sv } = await supabaseClient.from("pedido_boleto").select("parcelas").eq("pedido_id", pid).maybeSingle(); if (sv && Array.isArray(sv.parcelas) && sv.parcelas.length) saved = sv.parcelas; }
+    { const o2 = document.getElementById("clBolModal"); if (o2) o2.remove(); }
     const gv = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
     const cli = { nome: gv("fcNome"), cpf: gv("fcCpf"), tel: gv("fcTel") };
     const dv = String(p.data_venda).slice(0, 10).split("-").map(Number); let y1 = dv[0], m1 = dv[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
@@ -262,29 +265,31 @@
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:18px;border:1px solid #e8dcc8"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#6b5a3e">Promissória - Boleto #' + esc2(p.numero) + '</h3><button type="button" class="secondary" id="bmX">Fechar</button></div>' +
       '<div class="hint-text" style="margin:6px 0 10px">' + esc2(cli.nome) + " · venda de " + dF(p.data_venda) + " · total R$ " + f2(p.total) + '</div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="bmN" value="1"></div><div class="field" style="flex:1 1 150px;margin:0"><label>1º vencimento</label><input type="date" id="bmFirst" value="' + first0 + '"></div></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="bmN" value="' + (saved ? saved.length : 1) + '"></div><div class="field" style="flex:1 1 150px;margin:0"><label>1º vencimento</label><input type="date" id="bmFirst" value="' + (saved ? saved[0].d : first0) + '"></div></div>' +
       '<div id="bmRows" style="margin-top:10px"></div><div id="bmInfo" class="hint-text" style="margin:8px 0"></div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="primary" id="bmPrint">Imprimir</button></div></div>';
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><span id="bmMsg" class="hint-text" style="margin:0 auto 0 0;align-self:center"></span><button type="button" class="secondary" id="bmSave">Salvar</button><button type="button" class="primary" id="bmPrint">Imprimir</button></div></div>';
     document.body.appendChild(ov);
     const q = (id) => ov.querySelector("#" + id);
     const rowsEl = () => [...ov.querySelectorAll("[data-bmr]")];
     const readRows = () => rowsEl().map((tr) => ({ num: tr.querySelector(".bn").value.trim(), d: tr.querySelector(".bd").value, v: parseBR2(tr.querySelector(".bv").value) }));
     const info = () => { const s = readRows().reduce((a, r) => a + r.v, 0), dif = Math.round((Number(p.total) - s) * 100) / 100; q("bmInfo").style.color = dif ? "#b3452f" : ""; q("bmInfo").textContent = dif ? "Soma das parcelas R$ " + f2(s) + " (diferença de R$ " + f2(dif) + " do total)." : "Soma das parcelas confere com o total."; };
-    const build = () => {
+    const build = (useSaved) => {
       const n = Math.max(1, Math.min(24, parseInt(q("bmN").value, 10) || 1)), first = q("bmFirst").value || first0;
       const totC = Math.round(Number(p.total) * 100), u = Math.floor(totC / n);
       let h = '<div style="display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:6px;font-size:.75rem;color:#8a7a5c;margin-bottom:2px"><span>Nº do boleto</span><span>Vencimento</span><span>Valor (R$)</span></div>';
       for (let i = 0; i < n; i++) {
-        const v = i === n - 1 ? totC - u * (n - 1) : u;
-        h += '<div data-bmr style="display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:6px;margin-bottom:4px"><input class="bn" type="text" value="' + esc2(String(p.numero) + pad2(i + 1)) + '"><input class="bd" type="date" value="' + addMonths(first, i) + '"><input class="bv" type="text" inputmode="decimal" value="' + f2(v / 100) + '"></div>';
+        const sv0 = useSaved && saved && saved[i]; const v = sv0 ? Math.round(sv0.v * 100) : (i === n - 1 ? totC - u * (n - 1) : u);
+        h += '<div data-bmr style="display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:6px;margin-bottom:4px"><input class="bn" type="text" value="' + esc2(sv0 ? sv0.num : String(p.numero) + pad2(i + 1)) + '"><input class="bd" type="date" value="' + (sv0 ? sv0.d : addMonths(first, i)) + '"><input class="bv" type="text" inputmode="decimal" value="' + f2(v / 100) + '"></div>';
       }
       q("bmRows").innerHTML = h; rowsEl().forEach((tr) => tr.querySelector(".bv").addEventListener("input", info)); info();
     };
-    q("bmN").addEventListener("input", build); q("bmFirst").addEventListener("change", build); build();
+    q("bmN").addEventListener("input", () => build(false)); q("bmFirst").addEventListener("change", () => build(false)); build(true);
     q("bmX").addEventListener("click", () => ov.remove());
     ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    const save = async () => { const rows = readRows(); if (!rows.length || rows.some((r) => !r.d || !(r.v > 0))) { alert("Preencha vencimento e valor de todas as parcelas."); return null; } if (!pid) { alert("Pedido não encontrado."); return null; } const { error } = await supabaseClient.rpc("pedido_boleto_salvar", { p_pedido: pid, p_parcelas: rows }); if (error) { alert("Erro ao salvar: " + error.message); return null; } q("bmMsg").textContent = "Salvo."; return rows; };
+    q("bmSave").addEventListener("click", save);
     q("bmPrint").addEventListener("click", async () => {
-      const rows = readRows(); if (!rows.length || rows.some((r) => !r.d || !(r.v > 0))) { alert("Preencha vencimento e valor de todas as parcelas."); return; }
+      const rows = await save(); if (!rows) return;
       const logo = await logoBlack();
       const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
       fr.srcdoc = docHtml(p, cli, rows, logo);
