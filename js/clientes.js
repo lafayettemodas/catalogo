@@ -152,7 +152,7 @@
       '<div class="cs-card" style="border:1px solid #e7e2da;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Dados cadastrais</h4><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 220px;margin:0"><label>Nome</label><input type="text" id="fcNome" style="text-transform:uppercase"></div><div class="field" style="flex:1 1 160px;margin:0"><label>Telefone</label><input type="text" id="fcTel"></div><div class="field" style="flex:1 1 150px;margin:0"><label>Aniversário</label><input type="date" id="fcAniv"></div><div class="field" style="flex:1 1 160px;margin:0"><label>CPF</label><input type="text" id="fcCpf" placeholder="000.000.000-00" maxlength="14"></div></div><div style="margin-top:12px"><button type="button" class="primary" id="fcSave">Salvar dados</button> <span id="fcMsg" class="cl-msg"></span></div></div>' +
       '<div style="border:1px solid #e7e2da;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Consignado aberto</h4><div id="fcCons"><span class="hint-text">Carregando...</span></div></div>' +
       '<div style="border:1px solid #b9d8f2;background:#e8f3fd;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Crediário</h4><div id="fcCred"></div></div>' +
-      '<div style="border:1px solid #d6d6d6;background:#f2f2f2;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Histórico de compras</h4><div id="fcHist"><span class="hint-text">Carregando...</span></div></div>';
+      '<div id="fcBolBox"></div><div style="border:1px solid #d6d6d6;background:#f2f2f2;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Histórico de compras</h4><div id="fcHist"><span class="hint-text">Carregando...</span></div></div>';
     $("fcNome").value = c.nome || ""; $("fcTel").value = c.telefone || ""; $("fcAniv").value = c.aniversario || ""; $("fcCpf").value = cpfFmt(c.cpf);
     if (window.crRender) window.crRender($("fcCred"), { id: id, nome: c.nome, telefone: c.telefone });
     $("fcCpf").addEventListener("input", () => { $("fcCpf").value = cpfFmt($("fcCpf").value); });
@@ -199,6 +199,7 @@
       if (e4) { box.innerHTML = '<span class="cl-err">Erro: ' + esc(e4.message) + "</span>"; return; }
       if (!data.length) { box.innerHTML = '<span class="hint-text">Nenhuma compra encontrada para esta cliente.</span>'; return; }
       const ok = data.filter((p) => p.status === "confirmado"), tot = ok.reduce((s, p) => s + Number(p.total), 0), pcs = ok.reduce((s, p) => s + p.pecas, 0);
+      { const bol = ok.filter((p) => /boleto/i.test(p.forma_pagamento || "")); const bb = document.getElementById("fcBolBox"); if (bb) bb.innerHTML = bol.length ? '<div style="border:1px solid #e3d6b8;background:#fbf6e8;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Boleto</h4><div class="table-wrap"><table style="min-width:0"><thead><tr><th>Pedido</th><th>Data</th><th>Valor total</th><th></th></tr></thead><tbody>' + bol.map((p) => "<tr><td>#" + p.numero + "</td><td>" + dateF(p.data_venda) + "</td><td>" + moneyF(p.total) + '</td><td><button type="button" class="primary" data-bol="' + esc(p.numero) + '" style="padding:4px 10px;font-size:.78rem">Gerar promissória</button></td></tr>').join("") + "</tbody></table></div></div>" : ""; if (bb) bb.querySelectorAll("[data-bol]").forEach((b) => b.addEventListener("click", () => { const q = bol.find((x) => String(x.numero) === b.dataset.bol); if (q && window.clBoletoModal) window.clBoletoModal(q); })); }
       box.innerHTML = '<p style="margin:0 0 8px"><strong>' + ok.length + "</strong> compra(s) confirmada(s) · <strong>" + pcs + "</strong> peça(s) · total <strong>" + moneyF(tot) + '</strong></p><div class="table-wrap"><table style="min-width:0"><thead><tr><th>Pedido</th><th>Data</th><th>Peças</th><th>Total</th><th>Pagamento</th><th>Observação</th><th></th></tr></thead><tbody>' + ok.map((p) => "<tr><td>#" + p.numero + "</td><td>" + dateF(p.data_venda) + "</td><td>" + p.pecas + "</td><td>" + moneyF(p.total) + "</td><td>" + esc(p.forma_pagamento || "-") + "</td><td>" + (p.status === "confirmado" ? "" : '<strong style="color:#b3452f">' + esc(STL[p.status] || p.status) + "</strong> ") + esc(p.observacoes || "") + '</td><td><button type="button" class="primary" data-pv="' + esc(p.id) + '">Ver</button></td></tr>').join("") + "</tbody></table></div>";
       box.querySelectorAll("button[data-pv]").forEach((b) => b.addEventListener("click", () => { if (window.pvOpenOrder) window.pvOpenOrder(b.dataset.pv); }));
     });
@@ -221,4 +222,79 @@
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+
+
+(function () {
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const f2 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dF = (s) => { const a = String(s).slice(0, 10).split("-"); return a[2] + "/" + a[1] + "/" + a[0]; };
+  const esc2 = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const parseBR2 = (s) => { const v = parseFloat(String(s || "").replace(/\./g, "").replace(",", ".")); return isFinite(v) ? v : 0; };
+  async function logoBlack() {
+    try { const im = new Image(); im.src = "img/logo.png"; await im.decode(); const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height); return c.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+  function addMonths(iso, i) {
+    const a = iso.split("-").map(Number); let mo = a[1] - 1 + i; const yy = a[0] + Math.floor(mo / 12); mo = mo % 12;
+    const last = new Date(yy, mo + 1, 0).getDate(); return yy + "-" + pad2(mo + 1) + "-" + pad2(Math.min(a[2], last));
+  }
+  function docHtml(p, cli, rows, logo) {
+    const tot = Number(p.total), n = rows.length, same = rows.every((r) => Math.abs(r.v - rows[0].v) < 0.005);
+    const hoje = new Date(), hj = pad2(hoje.getDate()) + "/" + pad2(hoje.getMonth() + 1) + "/" + hoje.getFullYear();
+    const fill = Math.max(0, 6 - n);
+    const trs = rows.map((r) => "<tr><td>" + esc2(r.num) + "</td><td>" + (r.d ? dF(r.d) : "") + "</td><td>R$ " + f2(r.v) + "</td></tr>").join("") + Array(fill).fill("<tr><td>&nbsp;</td><td></td><td></td></tr>").join("");
+    return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:20mm 25mm}*{box-sizing:border-box}body{margin:0;font:11pt/1.4 Arial,Helvetica,sans-serif;color:#000}.hd{position:relative;text-align:center;min-height:24mm;padding-top:11mm}.hd .t{font-weight:700;font-size:11pt}.hd img{position:absolute;right:0;top:0;width:42mm}p{margin:0 0 4mm;text-align:justify}.ln{border-bottom:1px solid #000;min-height:7mm;margin-bottom:3mm;padding-top:1mm}table{width:100%;border-collapse:collapse;margin:4mm 0 6mm;font-size:10pt}th,td{border:1px solid #000;padding:1.2mm 2mm;text-align:center;height:6mm}th{font-weight:400}.sig{margin-top:22mm}</style></head><body>' +
+      '<div class="hd">' + (logo ? '<img src="' + logo + '">' : "") + '<div class="t">CONTRATO DE VENDA NO BOLETO</div></div>' +
+      '<p style="margin-top:4mm"><b>VENDEDOR: Hevelin Zimmermann de Aguiar</b> <b style="font-weight:400">empresa inscrita no CNPJ sob o nº 121522970001-90, com sede na Av. Salvador di Bernardi, nº 792, em São José/SC, CEP: 88101-260</b></p>' +
+      '<p style="margin-top:6mm"><b>COMPRADOR:</b></p><div class="ln">' + esc2(String(cli.nome || "").toUpperCase()) + '</div><div class="ln">' + (cli.cpf ? "CPF: " + esc2(cli.cpf) + "&nbsp;&nbsp;&nbsp;&nbsp;" : "") + (cli.tel ? "Telefone: " + esc2(cli.tel) : "") + '</div><div class="ln">Endereço:</div>' +
+      '<p style="margin-top:6mm"><b>Compra no valor de R$ ' + f2(tot) + " parcelado em " + n + (same ? " de R$ " + f2(rows[0].v) : " parcelas") + "</b></p>" +
+      "<table><thead><tr><th>Boleto</th><th>Vencimento</th><th>Valor Unitário</th></tr></thead><tbody>" + trs + "</tbody></table>" +
+      '<p><b>O comprador reconhece que possui os débitos acima e que pagará ao vendedor nas datas discriminados. Se não houver pagamento das parcelas até a data irá gerar multa de 2% e serão efetuados procedimentos de cobrança, negativação e protesto.</b></p>' +
+      '<p style="margin-top:6mm;text-align:left">São José, ' + hj + '</p><div class="sig">COMPRADOR: ______________________________________</div></body></html>';
+  }
+  window.clBoletoModal = async function (p) {
+    const old = document.getElementById("clBolModal"); if (old) old.remove();
+    let pid = p.id || p.pedido_id; if (!pid) { const { data: pe } = await supabaseClient.from("pedidos").select("id").eq("numero", p.numero).maybeSingle(); pid = pe && pe.id; }
+    let saved = null; if (pid) { const { data: sv } = await supabaseClient.from("pedido_boleto").select("parcelas").eq("pedido_id", pid).maybeSingle(); if (sv && Array.isArray(sv.parcelas) && sv.parcelas.length) saved = sv.parcelas; }
+    { const o2 = document.getElementById("clBolModal"); if (o2) o2.remove(); }
+    const gv = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
+    const cli = { nome: gv("fcNome"), cpf: gv("fcCpf"), tel: gv("fcTel") };
+    const dv = String(p.data_venda).slice(0, 10).split("-").map(Number); let y1 = dv[0], m1 = dv[1] + 1; if (m1 > 12) { m1 = 1; y1++; }
+    const first0 = y1 + "-" + pad2(m1) + "-10";
+    const ov = document.createElement("div"); ov.id = "clBolModal";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:18px;border:1px solid #e8dcc8"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#6b5a3e">Promissória - Boleto #' + esc2(p.numero) + '</h3><button type="button" class="secondary" id="bmX">Fechar</button></div>' +
+      '<div class="hint-text" style="margin:6px 0 10px">' + esc2(cli.nome) + " · venda de " + dF(p.data_venda) + " · total R$ " + f2(p.total) + '</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 90px;margin:0"><label>Parcelas</label><input type="number" min="1" max="24" id="bmN" value="' + (saved ? saved.length : 1) + '"></div><div class="field" style="flex:1 1 150px;margin:0"><label>1º vencimento</label><input type="date" id="bmFirst" value="' + (saved ? saved[0].d : first0) + '"></div></div>' +
+      '<div id="bmRows" style="margin-top:10px"></div><div id="bmInfo" class="hint-text" style="margin:8px 0"></div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><span id="bmMsg" class="hint-text" style="margin:0 auto 0 0;align-self:center"></span><button type="button" class="secondary" id="bmSave">Salvar</button><button type="button" class="primary" id="bmPrint">Imprimir</button></div></div>';
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector("#" + id);
+    const rowsEl = () => [...ov.querySelectorAll("[data-bmr]")];
+    const readRows = () => rowsEl().map((tr) => ({ num: tr.querySelector(".bn").value.trim(), d: tr.querySelector(".bd").value, v: parseBR2(tr.querySelector(".bv").value) }));
+    const info = () => { const s = readRows().reduce((a, r) => a + r.v, 0), dif = Math.round((Number(p.total) - s) * 100) / 100; q("bmInfo").style.color = dif ? "#b3452f" : ""; q("bmInfo").textContent = dif ? "Soma das parcelas R$ " + f2(s) + " (diferença de R$ " + f2(dif) + " do total)." : "Soma das parcelas confere com o total."; };
+    const build = (useSaved) => {
+      const n = Math.max(1, Math.min(24, parseInt(q("bmN").value, 10) || 1)), first = q("bmFirst").value || first0;
+      const totC = Math.round(Number(p.total) * 100), u = Math.floor(totC / n);
+      let h = '<div style="display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:6px;font-size:.75rem;color:#8a7a5c;margin-bottom:2px"><span>Nº do boleto</span><span>Vencimento</span><span>Valor (R$)</span></div>';
+      for (let i = 0; i < n; i++) {
+        const sv0 = useSaved && saved && saved[i]; const v = sv0 ? Math.round(sv0.v * 100) : (i === n - 1 ? totC - u * (n - 1) : u);
+        h += '<div data-bmr style="display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:6px;margin-bottom:4px"><input class="bn" type="text" value="' + esc2(sv0 ? sv0.num : String(p.numero) + pad2(i + 1)) + '"><input class="bd" type="date" value="' + (sv0 ? sv0.d : addMonths(first, i)) + '"><input class="bv" type="text" inputmode="decimal" value="' + f2(v / 100) + '"></div>';
+      }
+      q("bmRows").innerHTML = h; rowsEl().forEach((tr) => tr.querySelector(".bv").addEventListener("input", info)); info();
+    };
+    q("bmN").addEventListener("input", () => build(false)); q("bmFirst").addEventListener("change", () => build(false)); build(true);
+    q("bmX").addEventListener("click", () => ov.remove());
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    const save = async () => { const rows = readRows(); if (!rows.length || rows.some((r) => !r.d || !(r.v > 0))) { alert("Preencha vencimento e valor de todas as parcelas."); return null; } if (!pid) { alert("Pedido não encontrado."); return null; } const { error } = await supabaseClient.rpc("pedido_boleto_salvar", { p_pedido: pid, p_parcelas: rows }); if (error) { alert("Erro ao salvar: " + error.message); return null; } q("bmMsg").textContent = "Salvo."; return rows; };
+    q("bmSave").addEventListener("click", async () => { const rr = await save(); if (rr) ov.remove(); });
+    q("bmPrint").addEventListener("click", async () => {
+      const rows = await save(); if (!rows) return;
+      const logo = await logoBlack();
+      const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+      fr.srcdoc = docHtml(p, cli, rows, logo);
+      fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert("Não foi possível imprimir: " + e.message); } setTimeout(() => fr.remove(), 60000); };
+      document.body.appendChild(fr);
+    });
+  };
 })();
