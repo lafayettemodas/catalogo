@@ -1,3 +1,14 @@
+// Memoria no iPhone/Instagram: so mantem decodificadas as fotos perto da tela (evita o navegador recarregar a pagina ao dar zoom)
+const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+  entries.forEach((en) => {
+    en.target.querySelectorAll("img").forEach((im) => {
+      if (en.isIntersecting) { if (im.dataset.full) { im.src = im.dataset.full; delete im.dataset.full; } }
+      else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
+    });
+  });
+}, { rootMargin: "300px 0px" }) : null;
+function thumbAttrs(url) { return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + url + '"' : 'src="' + url + '" loading="lazy"'; }
 // ============================================================
 // Catálogo público - busca produtos no Supabase e renderiza a grid
 // ============================================================
@@ -184,6 +195,7 @@ function populateSizeFilter(products) {
 
 function renderGrid(products) {
   const grid = document.getElementById("grid");
+  if (memGuard) memGuard.disconnect();
   grid.innerHTML = "";
 
   if (products.length === 0) {
@@ -198,8 +210,8 @@ function renderGrid(products) {
     const photoCount = p.product_images.length;
     const useCardCarousel = photoCount > 1;
     const thumbHtml = useCardCarousel
-      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" src="${img.url}" alt="${p.name}" loading="lazy">` : `<img class="thumb" data-src="${img.url}" alt="${p.name}">`).join("")}</div>`
-      : `<img class="thumb" src="${firstImg}" alt="${p.name}" loading="lazy">`;
+      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-src="${img.url}" alt="${p.name}">`).join("")}</div>`
+      : `<img class="thumb" ${thumbAttrs(firstImg)} alt="${p.name}">`;
     card.innerHTML = `
       <div class="thumb-wrap">
         ${thumbHtml}
@@ -230,6 +242,7 @@ function renderGrid(products) {
       shareProduct(p);
     });
     grid.appendChild(card);
+    if (memGuard) memGuard.observe(card);
     if (useCardCarousel) initCardCarousel(card);
   });
 }
