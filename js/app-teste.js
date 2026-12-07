@@ -4,12 +4,12 @@ const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((en
   entries.forEach((en) => {
     en.target.querySelectorAll("img").forEach((im) => {
       if (en.isIntersecting) { if (im.dataset.full) { im.src = im.dataset.full; delete im.dataset.full; } }
-      else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
+      else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { if (im.dataset.lz) im.dataset.src = im.getAttribute("src"); else im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
     });
   });
 }, { rootMargin: "200px 0px" }) : null;
 // Miniatura reduzida (900px de largura) para o card: a foto original (ate 900x1600) so abre no detalhe do produto.
-function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && /(fotos-produtos|img\/banners\/otimizadas)/.test(url)) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=900&q=88&output=webp"; } catch (e) { } return url; }
+function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && false) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=900&q=88&output=webp"; } catch (e) { } return url; }
 function thumbAttrs(url) { const tu = thumbUrl(url), fb = tu !== url ? ' data-o="' + url + '" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}"' : ""; return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + tu + '"' + fb : 'src="' + tu + '" loading="lazy"' + fb; }
 // ============================================================
 // Catálogo público - busca produtos no Supabase e renderiza a grid
@@ -212,7 +212,7 @@ function renderGrid(products) {
     const photoCount = p.product_images.length;
     const useCardCarousel = photoCount > 1;
     const thumbHtml = useCardCarousel
-      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-src="${thumbUrl(img.url)}" data-o="${img.url}" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}" alt="${p.name}">`).join("")}</div>`
+      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-lz="1" data-src="${thumbUrl(img.url)}" data-o="${img.url}" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}" alt="${p.name}">`).join("")}</div>`
       : `<img class="thumb" ${thumbAttrs(firstImg)} alt="${p.name}">`;
     card.innerHTML = `
       <div class="thumb-wrap">
@@ -261,7 +261,7 @@ const cardCarouselObserver = new IntersectionObserver((entries) => {
     const controls = entry.target.__carouselControls;
     if (!controls) return;
     controls.isVisible = entry.isIntersecting;
-    if (entry.isIntersecting) entry.target.querySelectorAll("img[data-src]").forEach((im) => { im.src = im.dataset.src; im.removeAttribute("data-src"); });
+    
     if (entry.isIntersecting && !document.hidden) controls.start();
     else controls.stop();
   });
@@ -319,7 +319,9 @@ function initCardCarousel(card) {
     }
   }
 
-  function goNext() {
+  function ensure(i) { const im = track.children[i]; if (im && im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } }
+    function goNext() {
+    ensure(current + 1);
     current++;
     setPosition(current, true);
     clearTimeout(snapTimeout);
