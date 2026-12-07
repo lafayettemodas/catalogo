@@ -8,8 +8,8 @@ const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((en
     });
   });
 }, { rootMargin: "200px 0px" }) : null;
-// Miniatura reduzida (480px de largura) para o card: a foto original (ate 900x1600) so abre no detalhe do produto.
-function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && /(fotos-produtos|img\/banners\/otimizadas)/.test(url)) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=480&q=75&output=webp"; } catch (e) { } return url; }
+// Miniatura reduzida (900px de largura) para o card: a foto original (ate 900x1600) so abre no detalhe do produto.
+function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && /(fotos-produtos|img\/banners\/otimizadas)/.test(url)) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=900&q=88&output=webp"; } catch (e) { } return url; }
 function thumbAttrs(url) { const tu = thumbUrl(url), fb = tu !== url ? ' data-o="' + url + '" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}"' : ""; return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + tu + '"' + fb : 'src="' + tu + '" loading="lazy"' + fb; }
 // ============================================================
 // Catálogo público - busca produtos no Supabase e renderiza a grid
