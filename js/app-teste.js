@@ -7,8 +7,10 @@ const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((en
       else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
     });
   });
-}, { rootMargin: "300px 0px" }) : null;
-function thumbAttrs(url) { return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + url + '"' : 'src="' + url + '" loading="lazy"'; }
+}, { rootMargin: "200px 0px" }) : null;
+// Miniatura reduzida (480px de largura) para o card: a foto original (ate 900x1600) so abre no detalhe do produto.
+function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && /fotos-produtos/.test(url)) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=480&q=75&output=webp"; } catch (e) { } return url; }
+function thumbAttrs(url) { const tu = thumbUrl(url), fb = tu !== url ? ' data-o="' + url + '" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}"' : ""; return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + tu + '"' + fb : 'src="' + tu + '" loading="lazy"' + fb; }
 // ============================================================
 // Catálogo público - busca produtos no Supabase e renderiza a grid
 // ============================================================
@@ -210,7 +212,7 @@ function renderGrid(products) {
     const photoCount = p.product_images.length;
     const useCardCarousel = photoCount > 1;
     const thumbHtml = useCardCarousel
-      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-src="${img.url}" alt="${p.name}">`).join("")}</div>`
+      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-src="${thumbUrl(img.url)}" data-o="${img.url}" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}" alt="${p.name}">`).join("")}</div>`
       : `<img class="thumb" ${thumbAttrs(firstImg)} alt="${p.name}">`;
     card.innerHTML = `
       <div class="thumb-wrap">
