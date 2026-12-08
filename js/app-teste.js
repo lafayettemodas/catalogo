@@ -1,3 +1,5 @@
+// Carrega os produtos aos poucos (40 por vez) ao rolar: pagina enorme travava o iPhone ao dar zoom
+let gridSentinelObs = null;
 // Memoria no iPhone/Instagram: so mantem decodificadas as fotos perto da tela (evita o navegador recarregar a pagina ao dar zoom)
 const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
@@ -205,7 +207,13 @@ function renderGrid(products) {
     return;
   }
 
-  products.forEach((p) => {
+  const batchSize = 40; let shown = 0;
+  if (gridSentinelObs) { gridSentinelObs.disconnect(); gridSentinelObs = null; }
+  const sentinel = document.createElement("div"); sentinel.style.cssText = "grid-column:1/-1;height:1px";
+  const addBatch = () => {
+    sentinel.remove();
+    const slice = products.slice(shown, shown + batchSize); shown += slice.length;
+    slice.forEach((p) => {
     const card = document.createElement("div");
     card.className = "card";
     const firstImg = p.product_images[0]?.url || "";
@@ -247,6 +255,10 @@ function renderGrid(products) {
     if (memGuard) memGuard.observe(card);
     if (useCardCarousel) initCardCarousel(card);
   });
+    if (shown < products.length) { grid.appendChild(sentinel); requestAnimationFrame(() => { if (shown < products.length && sentinel.getBoundingClientRect().top < window.innerHeight + 1200) addBatch(); }); }
+  };
+  addBatch();
+  if (shown < products.length && "IntersectionObserver" in window) { gridSentinelObs = new IntersectionObserver((es) => { if (es[0].isIntersecting && shown < products.length) addBatch(); }, { rootMargin: "1200px 0px" }); gridSentinelObs.observe(sentinel); }
 }
 
 // Ativa a rotacao automatica dos cards com mais de uma foto; pausa quando a aba
