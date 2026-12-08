@@ -1,14 +1,18 @@
+// Carrega os produtos aos poucos (40 por vez) ao rolar: pagina enorme travava o iPhone ao dar zoom
+let gridSentinelObs = null;
 // Memoria no iPhone/Instagram: so mantem decodificadas as fotos perto da tela (evita o navegador recarregar a pagina ao dar zoom)
 const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const memGuard = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
   entries.forEach((en) => {
     en.target.querySelectorAll("img").forEach((im) => {
       if (en.isIntersecting) { if (im.dataset.full) { im.src = im.dataset.full; delete im.dataset.full; } }
-      else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
+      else if (im.getAttribute("src") && im.getAttribute("src") !== BLANK_IMG && im.getAttribute("src").indexOf("data:") !== 0) { if (im.dataset.lz) im.dataset.src = im.getAttribute("src"); else im.dataset.full = im.getAttribute("src"); im.src = BLANK_IMG; }
     });
   });
-}, { rootMargin: "300px 0px" }) : null;
-function thumbAttrs(url) { return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + url + '"' : 'src="' + url + '" loading="lazy"'; }
+}, { rootMargin: "200px 0px" }) : null;
+// Miniatura reduzida (900px de largura) para o card: a foto original (ate 900x1600) so abre no detalhe do produto.
+function thumbUrl(url) { try { if (/^https?:\/\//.test(url) && false) return "https://wsrv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=900&q=88&output=webp"; } catch (e) { } return url; }
+function thumbAttrs(url) { const tu = thumbUrl(url), fb = tu !== url ? ' data-o="' + url + '" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}"' : ""; return memGuard ? 'src="' + BLANK_IMG + '" data-full="' + tu + '"' + fb : 'src="' + tu + '" loading="lazy"' + fb; }
 // ============================================================
 // Catálogo público - busca produtos no Supabase e renderiza a grid
 // ============================================================
@@ -203,14 +207,20 @@ function renderGrid(products) {
     return;
   }
 
-  products.forEach((p) => {
+  const batchSize = 40; let shown = 0;
+  if (gridSentinelObs) { gridSentinelObs.disconnect(); gridSentinelObs = null; }
+  const sentinel = document.createElement("div"); sentinel.style.cssText = "grid-column:1/-1;height:1px";
+  const addBatch = () => {
+    sentinel.remove();
+    const slice = products.slice(shown, shown + batchSize); shown += slice.length;
+    slice.forEach((p) => {
     const card = document.createElement("div");
     card.className = "card";
     const firstImg = p.product_images[0]?.url || "";
     const photoCount = p.product_images.length;
     const useCardCarousel = photoCount > 1;
     const thumbHtml = useCardCarousel
-      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-src="${img.url}" alt="${p.name}">`).join("")}</div>`
+      ? `<div class="thumb-track">${p.product_images.map((img, i) => i === 0 ? `<img class="thumb" ${thumbAttrs(img.url)} alt="${p.name}">` : `<img class="thumb" data-lz="1" data-src="${thumbUrl(img.url)}" data-o="${img.url}" onerror="if(this.dataset.o){this.src=this.dataset.o;delete this.dataset.o}" alt="${p.name}">`).join("")}</div>`
       : `<img class="thumb" ${thumbAttrs(firstImg)} alt="${p.name}">`;
     card.innerHTML = `
       <div class="thumb-wrap">
@@ -245,6 +255,10 @@ function renderGrid(products) {
     if (memGuard) memGuard.observe(card);
     if (useCardCarousel) initCardCarousel(card);
   });
+    if (shown < products.length) { grid.appendChild(sentinel); requestAnimationFrame(() => { if (shown < products.length && sentinel.getBoundingClientRect().top < window.innerHeight + 1200) addBatch(); }); }
+  };
+  addBatch();
+  if (shown < products.length && "IntersectionObserver" in window) { gridSentinelObs = new IntersectionObserver((es) => { if (es[0].isIntersecting && shown < products.length) addBatch(); }, { rootMargin: "1200px 0px" }); gridSentinelObs.observe(sentinel); }
 }
 
 // Ativa a rotacao automatica dos cards com mais de uma foto; pausa quando a aba
@@ -259,7 +273,7 @@ const cardCarouselObserver = new IntersectionObserver((entries) => {
     const controls = entry.target.__carouselControls;
     if (!controls) return;
     controls.isVisible = entry.isIntersecting;
-    if (entry.isIntersecting) entry.target.querySelectorAll("img[data-src]").forEach((im) => { im.src = im.dataset.src; im.removeAttribute("data-src"); });
+    
     if (entry.isIntersecting && !document.hidden) controls.start();
     else controls.stop();
   });
@@ -317,7 +331,9 @@ function initCardCarousel(card) {
     }
   }
 
-  function goNext() {
+  function ensure(i) { const im = track.children[i]; if (im && im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } }
+    function goNext() {
+    ensure(current + 1);
     current++;
     setPosition(current, true);
     clearTimeout(snapTimeout);
