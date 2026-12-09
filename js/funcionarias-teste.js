@@ -10,9 +10,25 @@
   const dateF = (d) => { if (!d) return ""; const a = String(d).slice(0, 10).split("-"); return a[2] + "/" + a[1] + "/" + a[0]; };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (s) => { s = String(s == null ? "" : s).trim(); if (!s) return 0; if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", "."); const v = parseFloat(s); return isFinite(v) ? v : 0; };
+  const r2 = (v) => Math.round(v * 100) / 100;
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const mesLabel = (comp) => { const a = String(comp).slice(0, 10).split("-"); return MESES[Number(a[1]) - 1] + "/" + a[0]; };
+  const mesCurto = (comp) => { const a = String(comp).slice(0, 10).split("-"); const m = MESES[Number(a[1]) - 1]; return m.charAt(0) + m.slice(1).toLowerCase() + " / " + a[0]; };
   let funcs = [], cur = null, folhas = [], F = null;
+
+  const STYLE = ".pf-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}" +
+    ".pf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}" +
+    ".pf-card{border-radius:12px;padding:10px 14px;border:1px solid #e7e2da;background:#faf8f4}.pf-card small{display:block;color:#7a7266;font-size:.75rem}.pf-card b{font-size:1.25rem}" +
+    ".pf-card.g{background:#e9f5ec;border-color:#c9e5cf}.pf-card.g b{color:#1c6b2c}.pf-card.r{background:#fbece8;border-color:#f0cfc7}.pf-card.r b{color:#b3452f}.pf-card.b{background:#e9eff9;border-color:#cdd9ee}.pf-card.b b{color:#2c4a7a}.pf-card.s b{font-size:1.45rem}" +
+    ".pf-sec{border:1px solid #e7e2da;border-radius:12px;margin-top:12px;overflow:hidden;background:#fff}.pf-sec h4{margin:0;padding:9px 14px;font-size:.92rem;display:flex;justify-content:space-between}" +
+    ".pf-sec.g h4{background:#e9f5ec;color:#1c6b2c}.pf-sec.r h4{background:#fbece8;color:#b3452f}.pf-sec.b h4{background:#e9eff9;color:#2c4a7a}" +
+    ".pf-line{display:grid;gap:8px;padding:7px 14px;border-top:1px solid #f0ece4;align-items:center}.pf-line.l4{grid-template-columns:1.2fr 1.5fr 110px 110px 30px}.pf-line.l3{grid-template-columns:1.2fr 1.5fr 120px 30px}" +
+    ".pf-line input{width:100%;min-width:0;box-sizing:border-box}.pf-line .pf-x{padding:2px 8px}.pf-head{font-size:.72rem;color:#8a8275;text-transform:uppercase;background:#faf8f4}" +
+    ".pf-add{padding:8px 14px;border-top:1px solid #f0ece4;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pf-add button{padding:4px 10px;font-size:.78rem}.pf-empty{padding:10px 14px;color:#8a8275;font-size:.85rem}" +
+    ".pf-list{width:100%;border-collapse:collapse;margin-top:10px}.pf-list th{font-size:.72rem;color:#8a8275;text-transform:uppercase;text-align:right;padding:6px 10px;border-bottom:1px solid #e7e2da}.pf-list th:first-child{text-align:left}" +
+    ".pf-list td{padding:10px;border-bottom:1px solid #f0ece4;text-align:right;white-space:nowrap}.pf-list td:first-child{text-align:left;font-weight:600}.pf-list tbody tr{cursor:pointer}.pf-list tbody tr:hover{background:#faf6ee}" +
+    ".pf-pos{color:#1c6b2c;font-weight:700}.pf-neg{color:#b3452f;font-weight:700}.pf-total{position:sticky;bottom:0;background:#fff;border-top:2px solid #e7e2da;padding:10px 0;margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
+    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(3),.pf-list th:nth-child(3){display:none}}";
 
   async function isPrincipal() {
     try { const { data } = await supabaseClient.auth.getSession(); return !!(data && data.session && String(data.session.user.email || "").toLowerCase() === PRINCIPAL); } catch (e) { return false; }
@@ -22,6 +38,7 @@
     if ($("viewFuncionaria")) return true;
     const nav = document.querySelector(".admin-sidebar"), content = document.querySelector(".admin-content");
     if (!nav || !content) return false;
+    if (!$("pfStyle")) { const st = document.createElement("style"); st.id = "pfStyle"; st.textContent = STYLE; document.head.appendChild(st); }
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "sidebar-link"; btn.dataset.view = "funcionaria"; btn.id = "btnFuncionaria"; btn.textContent = "Pagamento funcionária"; btn.style.display = "none";
     const ref = nav.querySelector('[data-view="acessos"]'); if (ref) nav.insertBefore(btn, ref); else nav.appendChild(btn);
     btn.addEventListener("click", () => window.showView("funcionaria"));
@@ -40,16 +57,16 @@
     const { data, error } = await supabaseClient.from("funcionarias").select("*").order("nome");
     if (error) { body.innerHTML = '<span class="cl-err">Erro: ' + esc(error.message) + "</span>"; return; }
     funcs = data || []; if (!cur || !funcs.find((f) => f.id === cur)) cur = funcs.length ? funcs[0].id : null;
-    renderShell(); if (cur) await loadFolhas();
+    F = null; renderShell(); if (cur) await loadFolhas();
   }
 
   function renderShell() {
     const body = $("pfBody"), f = funcs.find((x) => x.id === cur), d = new Date();
     body.innerHTML =
-      '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end"><div class="field" style="flex:1 1 220px;margin:0"><label>Funcionária</label><select id="pfFunc">' + (funcs.length ? funcs.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.nome) + (x.ativo ? "" : " (inativa)") + "</option>").join("") : "<option>Nenhuma cadastrada</option>") + '</select></div>' +
-      '<button type="button" class="primary" id="pfNova">+ Nova funcionária</button>' + (f ? '<button type="button" class="secondary" id="pfEditF">Editar cadastro</button>' : "") + "</div>" +
+      '<div class="pf-bar"><div class="field" style="flex:1 1 220px;margin:0"><label>Funcionária</label><select id="pfFunc">' + (funcs.length ? funcs.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.nome) + (x.ativo ? "" : " (inativa)") + "</option>").join("") : "<option>Nenhuma cadastrada</option>") + '</select></div>' +
+      '<button type="button" class="secondary" id="pfNova">+ Nova funcionária</button>' + (f ? '<button type="button" class="secondary" id="pfEditF">Editar cadastro</button>' : "") + "</div>" +
       '<div id="pfFuncForm" style="display:none"></div>' +
-      (f ? '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:14px"><div class="field" style="flex:0 1 180px;margin:0"><label>Mês da folha</label><input type="month" id="pfMes" value="' + d.getFullYear() + "-" + pad(d.getMonth() + 1) + '"></div><button type="button" class="primary" id="pfAbrir">Abrir folha do mês</button><label style="display:flex;gap:6px;align-items:center;font-size:.85rem"><input type="checkbox" id="pfCopiar" checked> Começar copiando o mês anterior (parcelas avançam)</label></div><div id="pfHist" style="margin-top:10px"></div><div id="pfFolha" style="margin-top:12px"></div>' : '<p class="hint-text" style="margin-top:12px">Cadastre a primeira funcionária para começar.</p>');
+      (f ? '<div id="pfListWrap"><div class="pf-bar" style="margin-top:16px"><div class="field" style="flex:0 1 170px;margin:0"><label>Novo mês</label><input type="month" id="pfMes" value="' + d.getFullYear() + "-" + pad(d.getMonth() + 1) + '"></div><button type="button" class="primary" id="pfAbrir">Abrir / criar folha</button><label style="display:flex;gap:6px;align-items:center;font-size:.82rem;color:#7a7266"><input type="checkbox" id="pfCopiar" checked> copiar mês anterior (parcelas avançam)</label></div><div id="pfHist"></div></div><div id="pfFolha" style="display:none"></div>' : '<p class="hint-text" style="margin-top:12px">Cadastre a primeira funcionária para começar.</p>');
     $("pfNova").addEventListener("click", () => funcForm(null));
     if ($("pfEditF")) $("pfEditF").addEventListener("click", () => funcForm(f));
     $("pfFunc").addEventListener("change", async (e) => { cur = e.target.value; F = null; renderShell(); await loadFolhas(); });
@@ -69,12 +86,20 @@
     });
   }
 
+  // Lista de meses: tabela simples com Recebe / Descontos / Pagos / Saldo
   async function loadFolhas() {
     const { data, error } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false });
     if (error) { $("pfHist").innerHTML = '<span class="cl-err">Erro: ' + esc(error.message) + "</span>"; return; }
     folhas = data || []; const h = $("pfHist"); if (!h) return;
-    h.innerHTML = folhas.length ? '<span class="hint-text" style="margin-right:6px">Folhas salvas:</span>' + folhas.map((x) => '<button type="button" class="secondary" data-comp="' + String(x.competencia).slice(0, 10) + '" style="margin:2px;padding:4px 10px;font-size:.8rem">' + mesLabel(x.competencia) + "</button>").join("") : '<span class="hint-text">Nenhuma folha salva ainda.</span>';
-    h.querySelectorAll("[data-comp]").forEach((b) => b.addEventListener("click", () => openFolha(b.dataset.comp, false)));
+    if (!folhas.length) { h.innerHTML = '<p class="hint-text" style="margin-top:12px">Nenhuma folha salva ainda.</p>'; return; }
+    const ids = folhas.map((x) => x.id), sums = {};
+    const it = await supabaseClient.from("folha_itens").select("folha_id, tipo, valor_pagar").in("folha_id", ids);
+    (it.data || []).forEach((i) => { const s = sums[i.folha_id] || (sums[i.folha_id] = { rec: 0, des: 0, pag: 0 }); const v = Math.abs(Number(i.valor_pagar || 0)); if (i.tipo === "provento") s.rec += v; else if (i.tipo === "desconto") s.des += v; else s.pag += v; });
+    h.innerHTML = '<table class="pf-list"><thead><tr><th>Mês</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
+      const s = sums[x.id] || { rec: 0, des: 0, pag: 0 }, sd = r2(s.rec - s.des - s.pag);
+      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
+    }).join("") + "</tbody></table>";
+    h.querySelectorAll("[data-comp]").forEach((tr) => tr.addEventListener("click", () => openFolha(tr.dataset.comp, false)));
   }
 
   function row(tipo, descricao, detalhe, total, pagar) { return { tipo: tipo, descricao: descricao || "", detalhe: detalhe || "", total: total == null ? "" : total, pagar: pagar == null ? "" : pagar }; }
@@ -105,37 +130,68 @@
     renderFolha();
   }
 
-  const PRESETS = [["+ Salário", () => row("provento", "SALARIO FOLHA", "", "", "")], ["+ Transporte", () => row("provento", "TRANSPORTE", "", "", "")], ["+ Extra (vendas)", () => row("provento", "EXTRA", "vendas ", "", "")], ["+ Compra parcelada", () => row("desconto", "COMPRA ", "PARCELA 1 DE ", "", "")], ["+ Empréstimo", () => row("desconto", "EMPRESTIMO", "PARCELA 1 DE ", "", "")], ["+ Alimentação", () => row("desconto", "ALIMENTAÇÃO", "", "", "")], ["+ Vale", () => row("desconto", "VALE", "", "", "")], ["+ Adiantamento", () => row("desconto", "ADIANTAMENTO", "", "", "")], ["+ Pagamento feito", () => row("pagamento", "PAGAMENTO", "", "", "")], ["+ Outro", () => row("desconto", "", "", "", "")]];
+  // Atalhos por secao
+  const PRESETS = {
+    provento: [["Salário", () => row("provento", "SALARIO FOLHA", "", "", "")], ["Transporte", () => row("provento", "TRANSPORTE", "", "", "")], ["Extra (vendas)", () => row("provento", "EXTRA", "vendas ", "", "")], ["Outro", () => row("provento", "", "", "", "")]],
+    desconto: [["Vale", () => row("desconto", "VALE", "", "", "")], ["Adiantamento", () => row("desconto", "ADIANTAMENTO", "", "", "")], ["Antecipação de salário", () => row("desconto", "AD. ", "antecipação de salário", "", "")], ["Compra parcelada", () => row("desconto", "COMPRA ", "PARCELA 1 DE ", "", "")], ["Empréstimo", () => row("desconto", "EMPRESTIMO", "PARCELA 1 DE ", "", "")], ["Alimentação", () => row("desconto", "ALIMENTAÇÃO", "", "", "")], ["Outro", () => row("desconto", "", "", "", "")]],
+    pagamento: [["Pagamento (Pix/transf.)", () => row("pagamento", "PAGAMENTO", "", "", "")]]
+  };
+  const SEC = [["provento", "g", "Recebe (salário, transporte, extra)"], ["desconto", "r", "Descontos (vales, adiantamentos, compras, empréstimo)"], ["pagamento", "b", "Pagamentos já feitos"]];
 
   function totals() {
-    let tot = 0, pag = 0; F.itens.forEach((i) => { tot += num(i.total); pag += (i.tipo === "provento" ? 1 : -1) * num(i.pagar); });
-    return { tot: Math.round(tot * 100) / 100, pag: Math.round(pag * 100) / 100 };
+    let rec = 0, des = 0, pag = 0;
+    F.itens.forEach((i) => { const v = num(i.pagar); if (i.tipo === "provento") rec += v; else if (i.tipo === "desconto") des += v; else pag += v; });
+    rec = r2(rec); des = r2(des); pag = r2(pag);
+    return { rec: rec, des: des, pag: pag, saldo: r2(rec - des - pag), tot: r2(F.itens.reduce((a, i) => a + num(i.total), 0)) };
   }
-  function updTotals() { const t = totals(); if ($("pfTotT")) { $("pfTotT").textContent = money(t.tot); $("pfTotP").textContent = money(t.pag); $("pfTotP").style.color = t.pag < 0 ? "#b3452f" : "#1c6b2c"; } }
+  function updTotals() {
+    const t = totals(); if (!$("pfCR")) return;
+    $("pfCR").textContent = money(t.rec); $("pfCD").textContent = money(t.des); $("pfCP").textContent = money(t.pag);
+    const s = $("pfCS"); s.textContent = money(t.saldo); s.style.color = t.saldo < 0 ? "#b3452f" : "#1c6b2c";
+    $("pfSL").textContent = t.saldo < 0 ? "Funcionária deve à loja" : "A pagar para a funcionária";
+    ["g", "r", "b"].forEach((k, n) => { const e = $("pfST" + k); if (e) e.textContent = money([t.rec, t.des, t.pag][n]); });
+  }
+
+  function lineHtml(i, n, tipo) {
+    const dsc = '<input type="text" data-k="descricao" value="' + esc(i.descricao) + '" placeholder="Descrição">', det = '<input type="text" data-k="detalhe" value="' + esc(i.detalhe) + '" placeholder="Detalhe (ex.: PARCELA 2 DE 6)">';
+    const pg = '<input type="text" inputmode="decimal" data-k="pagar" value="' + esc(i.pagar) + '" placeholder="0,00" style="text-align:right">', x = '<button type="button" class="secondary pf-x" data-del="' + n + '" title="Remover">×</button>';
+    if (tipo === "provento") return '<div class="pf-line l4" data-n="' + n + '">' + dsc + det + '<input type="text" inputmode="decimal" data-k="total" value="' + esc(i.total) + '" placeholder="0,00" style="text-align:right">' + pg + x + "</div>";
+    return '<div class="pf-line l3" data-n="' + n + '">' + dsc + det + pg + x + "</div>";
+  }
 
   function renderFolha() {
     const box = $("pfFolha"), f = funcs.find((x) => x.id === cur);
-    const sel = (t) => ["provento", "desconto", "pagamento"].map((k) => '<option value="' + k + '"' + (k === t ? " selected" : "") + ">" + { provento: "Recebe", desconto: "Desconto", pagamento: "Pago" }[k] + "</option>").join("");
-    box.innerHTML = '<div style="border:1px solid #e7e2da;border-radius:14px;padding:14px"><h3 style="margin:0 0 8px">' + esc(f.nome) + " · " + mesLabel(F.comp) + (F.existing ? "" : ' <span class="hint-text">(nova folha, ainda não salva)</span>') + "</h3>" +
-      '<div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 220px;margin:0"><label>Referente a</label><input type="text" id="pfTit" value="' + esc(F.titulo) + '"></div><div class="field" style="flex:0 1 160px;margin:0"><label>Data</label><input type="date" id="pfData" value="' + esc(F.data) + '"></div></div>' +
-      '<div class="table-wrap" style="margin-top:10px"><table style="min-width:0"><thead><tr><th>Tipo</th><th>Pagamento</th><th>Descrição</th><th>Valor total</th><th>Valor a pagar</th><th></th></tr></thead><tbody id="pfRows">' +
-      F.itens.map((i, n) => '<tr data-n="' + n + '"><td><select data-k="tipo">' + sel(i.tipo) + '</select></td><td><input type="text" data-k="descricao" value="' + esc(i.descricao) + '" style="min-width:120px"></td><td><input type="text" data-k="detalhe" value="' + esc(i.detalhe) + '" style="min-width:120px"></td><td><input type="text" inputmode="decimal" data-k="total" value="' + esc(i.total) + '" style="width:92px"></td><td><input type="text" inputmode="decimal" data-k="pagar" value="' + esc(i.pagar) + '" style="width:92px"></td><td><button type="button" class="secondary" data-del="' + n + '" title="Remover linha" style="padding:2px 8px">×</button></td></tr>').join("") +
-      '</tbody><tfoot><tr><td colspan="3"><strong>Totais</strong></td><td><strong id="pfTotT"></strong></td><td><strong id="pfTotP"></strong></td><td></td></tr></tfoot></table></div>' +
-      '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + PRESETS.map((p, n) => '<button type="button" class="secondary" data-add="' + n + '" style="padding:4px 10px;font-size:.78rem">' + p[0] + "</button>").join("") + "</div>" +
-      '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" class="primary" id="pfSalvar">Salvar folha</button><button type="button" class="secondary" id="pfImp">Imprimir folha</button><button type="button" class="secondary" id="pfRec">Recibo</button>' + (F.existing ? '<button type="button" class="secondary" id="pfDel" style="color:#b3452f">Excluir folha</button>' : "") + '<span id="pfMsg" class="cl-msg"></span></div></div>';
+    $("pfListWrap").style.display = "none"; box.style.display = "";
+    box.innerHTML = '<div class="pf-bar"><button type="button" class="secondary" id="pfVoltar">← Voltar aos meses</button></div>' +
+      '<h3 style="margin:12px 0 8px">' + esc(f.nome) + " · " + mesLabel(F.comp) + (F.existing ? "" : ' <span class="hint-text">(nova, ainda não salva)</span>') + "</h3>" +
+      '<div class="pf-bar"><div class="field" style="flex:2 1 220px;margin:0"><label>Referente a</label><input type="text" id="pfTit" value="' + esc(F.titulo) + '"></div><div class="field" style="flex:0 1 160px;margin:0"><label>Data</label><input type="date" id="pfData" value="' + esc(F.data) + '"></div></div>' +
+      '<div class="pf-cards"><div class="pf-card g"><small>Recebe</small><b id="pfCR"></b></div><div class="pf-card r"><small>Descontos</small><b id="pfCD"></b></div><div class="pf-card b"><small>Já pago</small><b id="pfCP"></b></div><div class="pf-card s"><small id="pfSL">Saldo</small><b id="pfCS"></b></div></div>' +
+      SEC.map((s) => {
+        const items = F.itens.map((i, n) => ({ i: i, n: n })).filter((o) => o.i.tipo === s[0]);
+        const head = s[0] === "provento" ? '<div class="pf-line l4 pf-head"><span>Descrição</span><span>Detalhe</span><span>Valor cheio</span><span>A receber</span><span></span></div>' : "";
+        return '<div class="pf-sec ' + s[1] + '"><h4><span>' + s[2] + '</span><span id="pfST' + s[1] + '"></span></h4>' + head +
+          (items.length ? items.map((o) => lineHtml(o.i, o.n, s[0])).join("") : '<div class="pf-empty">Nenhum lançamento.</div>') +
+          '<div class="pf-add"><span class="hint-text">Adicionar:</span>' + PRESETS[s[0]].map((p, k) => '<button type="button" class="secondary" data-add="' + s[0] + ":" + k + '">+ ' + p[0] + "</button>").join("") + "</div></div>";
+      }).join("") +
+      '<div class="pf-total"><button type="button" class="primary" id="pfSalvar">Salvar folha</button><button type="button" class="secondary" id="pfImp">Imprimir</button><button type="button" class="secondary" id="pfRec">Recibo</button>' + (F.existing ? '<button type="button" class="secondary" id="pfDel" style="color:#b3452f">Excluir folha</button>' : "") + '<span id="pfMsg" class="cl-msg"></span></div>';
     updTotals();
-    const rows = $("pfRows");
-    rows.addEventListener("input", (e) => { const tr = e.target.closest("tr"); if (!tr || !e.target.dataset.k) return; F.itens[Number(tr.dataset.n)][e.target.dataset.k] = e.target.value; updTotals(); });
-    rows.addEventListener("change", (e) => { if (e.target.dataset.k === "tipo") { const tr = e.target.closest("tr"); F.itens[Number(tr.dataset.n)].tipo = e.target.value; updTotals(); } });
-    rows.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { F.itens.splice(Number(b.dataset.del), 1); renderFolha(); }));
-    box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => { const r = PRESETS[Number(b.dataset.add)][1](); if (/sal[aá]rio/i.test(r.descricao) && f.salario > 0) { r.total = fmt(f.salario); r.pagar = fmt(f.salario); } if (/transporte/i.test(r.descricao) && f.transporte > 0) { r.total = fmt(f.transporte); r.pagar = fmt(f.transporte); } F.itens.push(r); renderFolha(); }));
+    $("pfVoltar").addEventListener("click", async () => { F = null; box.style.display = "none"; box.innerHTML = ""; $("pfListWrap").style.display = ""; await loadFolhas(); });
+    box.addEventListener("input", (e) => { const ln = e.target.closest(".pf-line"); if (!ln || !e.target.dataset.k) return; F.itens[Number(ln.dataset.n)][e.target.dataset.k] = e.target.value; updTotals(); });
+    box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { F.itens.splice(Number(b.dataset.del), 1); renderFolha(); }));
+    box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+      const p = b.dataset.add.split(":"), r = PRESETS[p[0]][Number(p[1])][1]();
+      if (/sal[aá]rio/i.test(r.descricao) && f.salario > 0) { r.total = fmt(f.salario); r.pagar = fmt(f.salario); }
+      if (/transporte/i.test(r.descricao) && f.transporte > 0) { r.total = fmt(f.transporte); r.pagar = fmt(f.transporte); }
+      F.itens.push(r); renderFolha();
+      const ls = $("pfFolha").querySelectorAll('.pf-line[data-n="' + (F.itens.length - 1) + '"] input'); if (ls.length) ls[0].focus();
+    }));
     $("pfTit").addEventListener("input", (e) => { F.titulo = e.target.value; }); $("pfData").addEventListener("input", (e) => { F.data = e.target.value; });
     $("pfSalvar").addEventListener("click", saveFolha); $("pfImp").addEventListener("click", printFolha); $("pfRec").addEventListener("click", reciboModal);
     if ($("pfDel")) $("pfDel").addEventListener("click", async () => {
       if (!confirm("Excluir a folha de " + mesLabel(F.comp) + " de " + f.nome + "? Isso apaga todas as linhas dela e não pode ser desfeito.")) return;
       const ex = folhas.find((x) => String(x.competencia).slice(0, 10) === F.comp); if (!ex) return;
       const { error } = await supabaseClient.from("folha_mensal").delete().eq("id", ex.id); if (error) { alert("Erro: " + error.message); return; }
-      F = null; $("pfFolha").innerHTML = ""; await loadFolhas();
+      F = null; box.style.display = "none"; box.innerHTML = ""; $("pfListWrap").style.display = ""; await loadFolhas();
     });
   }
 
@@ -144,7 +200,9 @@
     const itens = F.itens.filter((i) => i.descricao.trim() || i.detalhe.trim() || num(i.pagar) || num(i.total)).map((i) => ({ tipo: i.tipo, descricao: i.descricao.trim(), detalhe: i.detalhe.trim(), valor_total: i.total === "" ? null : num(i.total), valor_pagar: (i.tipo === "provento" ? 1 : -1) * num(i.pagar) }));
     const { error } = await supabaseClient.rpc("folha_salvar", { p_funcionaria: cur, p_competencia: F.comp, p_titulo: F.titulo, p_data: F.data || null, p_itens: itens });
     if (error) { msg.className = "cl-msg cl-err"; msg.textContent = "Erro ao salvar: " + error.message; return; }
-    F.existing = true; await loadFolhas(); msg.className = "cl-msg cl-ok"; msg.textContent = "Folha salva.";
+    F.existing = true;
+    const { data } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false }); folhas = data || [];
+    msg.className = "cl-msg cl-ok"; msg.textContent = "Folha salva.";
   }
 
   function printHtml(html) {
@@ -157,13 +215,13 @@
   function printFolha() {
     const f = funcs.find((x) => x.id === cur), t = totals();
     const trs = F.itens.filter((i) => i.descricao || i.detalhe || num(i.pagar) || num(i.total)).map((i) => { const s = (i.tipo === "provento" ? 1 : -1) * num(i.pagar); return "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v">' + (i.total === "" ? "" : fmt(num(i.total))) + '</td><td class="v' + (s < 0 ? " neg" : "") + '">' + (i.pagar === "" ? "" : (s < 0 ? "-" : "") + fmt(Math.abs(s))) + "</td></tr>"; }).join("");
-    printHtml('<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + '</style></head><body><div class="hd"><span>NOME : ' + esc(f.nome) + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + '</span></div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor total</th><th class="v">Valor a pagar</th></tr></thead><tbody>' + trs + '</tbody><tfoot><tr><th colspan="2">Totais</th><th class="v">' + fmt(t.tot) + '</th><th class="v">' + (t.pag < 0 ? "-" : "") + fmt(Math.abs(t.pag)) + "</th></tr></tfoot></table></body></html>");
+    printHtml('<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + '</style></head><body><div class="hd"><span>NOME : ' + esc(f.nome) + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + '</span></div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor total</th><th class="v">Valor a pagar</th></tr></thead><tbody>' + trs + '</tbody><tfoot><tr><th colspan="2">Saldo</th><th class="v">' + fmt(t.tot) + '</th><th class="v">' + (t.saldo < 0 ? "-" : "") + fmt(Math.abs(t.saldo)) + "</th></tr></tfoot></table></body></html>");
   }
 
   function reciboModal() {
     const f = funcs.find((x) => x.id === cur), old = $("pfRecModal"); if (old) old.remove();
     const pg = F.itens.filter((i) => i.tipo === "pagamento" && num(i.pagar) > 0), t = totals();
-    const v0 = pg.length ? num(pg[pg.length - 1].pagar) : (t.pag > 0 ? t.pag : 0);
+    const v0 = pg.length ? num(pg[pg.length - 1].pagar) : (t.saldo > 0 ? t.saldo : 0);
     const ov = document.createElement("div"); ov.id = "pfRecModal"; ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:18px"><h3 style="margin:0 0 10px;color:#6b5a3e">Recibo de pagamento</h3><div class="hint-text" style="margin-bottom:8px">' + esc(f.nome) + " · " + mesLabel(F.comp) + '</div><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:1 1 120px;margin:0"><label>Valor (R$)</label><input type="text" id="rcV" inputmode="decimal" value="' + fmt(v0) + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Forma</label><select id="rcF"><option>Pix</option><option>Dinheiro</option><option>Transferência</option></select></div><div class="field" style="flex:1 1 140px;margin:0"><label>Data do pagamento</label><input type="date" id="rcD" value="' + esc(F.data || today()) + '"></div></div><div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="rcX">Fechar</button><button type="button" class="primary" id="rcP">Imprimir recibo</button></div></div>';
     document.body.appendChild(ov);
