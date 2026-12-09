@@ -28,7 +28,7 @@
     ".pf-list{width:100%;border-collapse:collapse;margin-top:10px}.pf-list th{font-size:.72rem;color:#8a8275;text-transform:uppercase;text-align:right;padding:6px 10px;border-bottom:1px solid #e7e2da}.pf-list th:first-child,.pf-list th:nth-child(2),.pf-list td:nth-child(2){text-align:left}" +
     ".pf-list td{padding:10px;border-bottom:1px solid #f0ece4;text-align:right;white-space:nowrap}.pf-list td:first-child{text-align:left;font-weight:600}.pf-list tbody tr{cursor:pointer}.pf-list tbody tr:hover{background:#faf6ee}" +
     ".pf-pos{color:#1c6b2c;font-weight:700}.pf-neg{color:#b3452f;font-weight:700}.pf-total{position:sticky;bottom:0;background:#fff;border-top:2px solid #e7e2da;padding:10px 0;margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
-    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(4),.pf-list th:nth-child(4){display:none}}";
+    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(5),.pf-list th:nth-child(5){display:none}}";
 
   async function isPrincipal() {
     try { const { data } = await supabaseClient.auth.getSession(); return !!(data && data.session && String(data.session.user.email || "").toLowerCase() === PRINCIPAL); } catch (e) { return false; }
@@ -111,17 +111,25 @@
 
   // Lista de meses: tabela simples com Recebe / Descontos / Pagos / Saldo
   async function loadFolhas() {
-    const { data, error } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false });
+    const { data, error } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento, assinado").eq("funcionaria_id", cur).order("competencia", { ascending: false });
     if (error) { $("pfHist").innerHTML = '<span class="cl-err">Erro: ' + esc(error.message) + "</span>"; return; }
     folhas = data || []; const h = $("pfHist"); if (!h) return;
     if (!folhas.length) { h.innerHTML = '<p class="hint-text" style="margin-top:12px">Nenhuma folha salva ainda.</p>'; return; }
     const ids = folhas.map((x) => x.id), sums = {};
     const it = await supabaseClient.from("folha_itens").select("folha_id, tipo, valor_pagar").in("folha_id", ids);
     (it.data || []).forEach((i) => { const s = sums[i.folha_id] || (sums[i.folha_id] = { rec: 0, des: 0, pag: 0 }); const v = Math.abs(Number(i.valor_pagar || 0)); if (i.tipo === "provento") s.rec += v; else if (i.tipo === "desconto") s.des += v; else s.pag += v; });
-    h.innerHTML = '<table class="pf-list"><thead><tr><th>Vendas de</th><th>Pago em</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
+    h.innerHTML = '<table class="pf-list"><thead><tr><th>Vendas de</th><th>Pago em</th><th style="text-align:center">Assinado</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
       const s = sums[x.id] || { rec: 0, des: 0, pag: 0 }, sd = r2(s.rec - s.des - s.pag);
-      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + (x.data_pagamento ? dateF(x.data_pagamento) : "—") + "</td><td>" + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
+      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + (x.data_pagamento ? dateF(x.data_pagamento) : "—") + '</td><td style="text-align:center"><button type="button" data-sig="' + x.id + '" title="' + (x.assinado ? "Assinado pela funcionária (clique para desmarcar)" : "Marcar como acertado e assinado") + '" style="border:0;background:none;cursor:pointer;padding:2px;line-height:0;color:' + (x.assinado ? "#1c8a3a" : "#cfc9bd") + '"><svg width="26" height="26" viewBox="0 0 24 24" fill="' + (x.assinado ? "#dff3e4" : "none") + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button></td><td>' + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
     }).join("") + "</tbody></table>";
+    h.querySelectorAll("[data-sig]").forEach((bt) => bt.addEventListener("click", async (e) => {
+      e.stopPropagation(); const fo = folhas.find((x) => x.id === bt.dataset.sig); if (!fo) return;
+      const novo = !fo.assinado;
+      if (!confirm(novo ? "Confirmar que a folha de " + mesLabel(fo.competencia) + " foi acertada e assinada pela funcionária?" : "Desmarcar a assinatura da folha de " + mesLabel(fo.competencia) + "?")) return;
+      const w = await supabaseClient.from("folha_mensal").update({ assinado: novo, assinado_em: novo ? new Date().toISOString() : null }).eq("id", fo.id);
+      if (w.error) { alert("Erro: " + w.error.message); return; }
+      await loadFolhas();
+    }));
     h.querySelectorAll("[data-comp]").forEach((tr) => tr.addEventListener("click", () => openFolha(tr.dataset.comp, false)));
   }
 
@@ -258,7 +266,7 @@
     const { error } = await supabaseClient.rpc("folha_salvar", { p_funcionaria: cur, p_competencia: F.comp, p_titulo: F.titulo, p_data: F.data || null, p_itens: itens });
     if (error) { msg.className = "cl-msg cl-err"; msg.textContent = "Erro ao salvar: " + error.message; return; }
     F.existing = true;
-    const { data } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false }); folhas = data || [];
+    const { data } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento, assinado").eq("funcionaria_id", cur).order("competencia", { ascending: false }); folhas = data || [];
     msg.className = "cl-msg cl-ok"; msg.textContent = "Folha salva.";
   }
 
