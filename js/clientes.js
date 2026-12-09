@@ -148,7 +148,7 @@
     if (error) { alert("Erro: " + error.message); return; }
     window.clCurrentFichaId = id;
     toggleListUi(true);
-    $("clFicha").innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><h3 style="margin:0">Ficha da cliente</h3><button type="button" class="secondary" id="fcBack">Voltar à lista de clientes</button></div>' +
+    $("clFicha").innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><h3 style="margin:0">Ficha da cliente</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="fcNotas" title="Pendências e lembretes" style="display:flex;align-items:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>Pendências<span id="fcNotasDot" style="display:none;width:9px;height:9px;border-radius:50%;background:#d9534f"></span></button><button type="button" class="secondary" id="fcBack">Voltar à lista de clientes</button></div></div>' +
       '<div class="cs-card" style="border:1px solid #e7e2da;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Dados cadastrais</h4><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 220px;margin:0"><label>Nome</label><input type="text" id="fcNome" style="text-transform:uppercase"></div><div class="field" style="flex:1 1 160px;margin:0"><label>Telefone</label><input type="text" id="fcTel"></div><div class="field" style="flex:1 1 150px;margin:0"><label>Aniversário</label><input type="date" id="fcAniv"></div><div class="field" style="flex:1 1 160px;margin:0"><label>CPF</label><input type="text" id="fcCpf" placeholder="000.000.000-00" maxlength="14"></div></div><div style="margin-top:12px"><button type="button" class="primary" id="fcSave">Salvar dados</button> <span id="fcMsg" class="cl-msg"></span></div></div>' +
       '<div style="border:1px solid #e7e2da;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Consignado aberto</h4><div id="fcCons"><span class="hint-text">Carregando...</span></div></div>' +
       '<div style="border:1px solid #b9d8f2;background:#e8f3fd;border-radius:14px;padding:16px;margin:14px 0"><h4 style="margin:0 0 10px">Crediário</h4><div id="fcCred"></div></div>' +
@@ -156,6 +156,7 @@
     $("fcNome").value = c.nome || ""; $("fcTel").value = c.telefone || ""; $("fcAniv").value = c.aniversario || ""; $("fcCpf").value = cpfFmt(c.cpf);
     if (window.crRender) window.crRender($("fcCred"), { id: id, nome: c.nome, telefone: c.telefone });
     $("fcCpf").addEventListener("input", () => { $("fcCpf").value = cpfFmt($("fcCpf").value); });
+    $("fcNotas").addEventListener("click", () => window.clNotasModal(id, c.nome)); window.clNotasDot(id);
     $("fcBack").addEventListener("click", () => { leaveFicha(); loadList(); });
     $("fcSave").addEventListener("click", async () => {
       const msg = $("fcMsg"), nome = $("fcNome").value.trim().toUpperCase(), tel = $("fcTel").value.trim(), cpf = $("fcCpf").value.trim();
@@ -295,6 +296,33 @@
       fr.srcdoc = docHtml(p, cli, rows, logo);
       fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert("Não foi possível imprimir: " + e.message); } setTimeout(() => fr.remove(), 60000); };
       document.body.appendChild(fr);
+    });
+  };
+})();
+
+
+// Anotacoes / lembretes da cliente (icone na ficha)
+(function clNotas() {
+  "use strict";
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const dF = (d) => { const a = String(d).slice(0, 10).split("-"); return a[2] + "/" + a[1] + "/" + a[0]; };
+  window.clNotasDot = async function (id) {
+    const r = await supabaseClient.from("cliente_notas").select("texto").eq("cliente_id", id).maybeSingle();
+    const has = !!(r.data && String(r.data.texto || "").trim()); const d = $("fcNotasDot"); if (d) d.style.display = has ? "inline-block" : "none"; const nb = $("fcNotas"); if (nb) { nb.style.color = has ? "#d9534f" : ""; nb.style.borderColor = has ? "#d9534f" : ""; nb.style.fontWeight = has ? "700" : ""; } // RED1
+  };
+  window.clNotasModal = async function (id, nome) {
+    const old = $("clNotasModal"); if (old) old.remove();
+    const r = await supabaseClient.from("cliente_notas").select("texto, atualizado_em").eq("cliente_id", id).maybeSingle();
+    const ov = document.createElement("div"); ov.id = "clNotasModal"; ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:560px;width:100%;padding:18px"><h3 style="margin:0 0 4px;color:#6b5a3e">Pendências e lembretes</h3><div class="hint-text" style="margin-bottom:8px">' + esc(nome || "") + (r.data && r.data.atualizado_em ? " · atualizado em " + dF(r.data.atualizado_em) : "") + '</div><textarea id="cnT" rows="12" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9d2c5;border-radius:10px;font:inherit" placeholder="Ex.: prefere tamanho M; combinar entrega; lembrar de ligar dia 10...">' + esc(r.data ? r.data.texto : "") + '</textarea><div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:flex-end"><span id="cnM" class="cl-msg"></span><button type="button" class="secondary" id="cnX">Fechar</button><button type="button" class="primary" id="cnS">Salvar</button></div></div>';
+    document.body.appendChild(ov);
+    $("cnX").addEventListener("click", () => ov.remove()); ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    $("cnS").addEventListener("click", async () => {
+      const m = $("cnM"); m.className = "cl-msg";
+      const w = await supabaseClient.from("cliente_notas").upsert({ cliente_id: id, texto: $("cnT").value, atualizado_em: new Date().toISOString() });
+      if (w.error) { m.className = "cl-msg cl-err"; m.textContent = "Erro: " + w.error.message; return; }
+      ov.remove(); window.clNotasDot(id);
     });
   };
 })();
