@@ -246,10 +246,20 @@
   }
   const CSS = '@page{size:A4 portrait;margin:15mm}*{box-sizing:border-box}body{margin:0;font:11pt/1.35 Arial,Helvetica,sans-serif;color:#000}table{width:100%;border-collapse:collapse;margin-top:6mm}th,td{border:1px solid #000;padding:1.5mm 2mm;font-size:10pt;text-align:left}th{background:#eee;text-transform:uppercase}td.v,th.v{text-align:right;white-space:nowrap}.neg{color:#a00}.hd{display:flex;justify-content:space-between;font-weight:700}';
 
-  function printFolha() {
+  function printFolha() { // PRINT_V2
     const f = funcs.find((x) => x.id === cur), t = totals();
-    const trs = F.itens.filter((i) => i.descricao || i.detalhe || num(i.pagar) || num(i.total)).map((i) => { const s = (i.tipo === "provento" ? 1 : -1) * num(i.pagar); return "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v">' + (i.total === "" ? "" : fmt(num(i.total))) + '</td><td class="v' + (s < 0 ? " neg" : "") + '">' + (i.pagar === "" ? "" : (s < 0 ? "-" : "") + fmt(Math.abs(s))) + "</td></tr>"; }).join("");
-    printHtml('<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + '</style></head><body><div class="hd"><span>NOME : ' + esc(f.nome) + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + '</span></div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor total</th><th class="v">Valor a pagar</th></tr></thead><tbody>' + trs + '</tbody><tfoot><tr><th colspan="2">Saldo</th><th class="v">' + fmt(t.tot) + '</th><th class="v">' + (t.saldo < 0 ? "-" : "") + fmt(Math.abs(t.saldo)) + "</th></tr></tfoot></table></body></html>");
+    const sel = (tp) => F.itens.filter((i) => i.tipo === tp && (i.descricao || i.detalhe || num(i.pagar) || num(i.total)));
+    const neg = (v) => (v > 0 ? "-" : "") + fmt(v);
+    const rec = sel("provento"), des = sel("desconto"), pag = sel("pagamento");
+    const sumCheio = r2(rec.reduce((s, i) => s + num(i.total), 0));
+    const rowsR = rec.map((i) => "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v">' + (i.total === "" ? "" : fmt(num(i.total))) + '</td><td class="v">' + (i.pagar === "" ? "" : fmt(num(i.pagar))) + "</td></tr>").join("");
+    const rowsN = (list) => list.map((i) => "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v neg">' + (i.pagar === "" ? "" : neg(num(i.pagar))) + "</td></tr>").join("");
+    let h = '<div class="hd"><span>NOME : ' + esc(f.nome) + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + "</span></div>";
+    h += '<div class="sec">1) Recebe (salário, transporte, extra)</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor cheio</th><th class="v">Com descontos</th></tr></thead><tbody>' + rowsR + '</tbody><tfoot><tr><th colspan="2">Total a receber</th><th class="v">' + fmt(sumCheio) + '</th><th class="v">' + fmt(t.rec) + "</th></tr></tfoot></table>";
+    if (des.length) h += '<div class="sec">2) Outros descontos</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor</th></tr></thead><tbody>' + rowsN(des) + '</tbody><tfoot><tr><th colspan="2">Total de descontos</th><th class="v neg">' + neg(t.des) + "</th></tr></tfoot></table>";
+    if (pag.length) h += '<div class="sec">3) Pagamentos já feitos</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor</th></tr></thead><tbody>' + rowsN(pag) + '</tbody><tfoot><tr><th colspan="2">Total já pago</th><th class="v neg">' + neg(t.pag) + "</th></tr></tfoot></table>";
+    h += '<div class="sec">Resumo</div><table><tbody><tr><td>Total a receber (com descontos do item 1)</td><td class="v">' + fmt(t.rec) + "</td></tr>" + (des.length ? '<tr><td>(-) Outros descontos</td><td class="v neg">' + neg(t.des) + "</td></tr>" : "") + (pag.length ? '<tr><td>(-) Pagamentos já feitos</td><td class="v neg">' + neg(t.pag) + "</td></tr>" : "") + '<tr><th>' + (t.saldo < 0 ? "SALDO (funcionária deve à loja)" : "SALDO A PAGAR") + '</th><th class="v' + (t.saldo < 0 ? " neg" : "") + '">' + (t.saldo < 0 ? "-" : "") + fmt(Math.abs(t.saldo)) + "</th></tr></tbody></table>";
+    printHtml('<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + ".sec{margin-top:7mm;font-weight:700;text-transform:uppercase;font-size:10pt}.sec+table{margin-top:2mm}tfoot th{background:#f4f4f4}</style></head><body>" + h + "</body></html>");
   }
 
   function reciboModal() {
