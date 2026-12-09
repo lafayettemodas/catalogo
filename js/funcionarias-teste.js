@@ -96,6 +96,24 @@
     });
   }
 
+  function askSenha(texto) {
+    return new Promise((resolve) => {
+      const old = $("pfSenhaModal"); if (old) old.remove();
+      const ov = document.createElement("div"); ov.id = "pfSenhaModal"; ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:12px";
+      ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:340px;width:100%;padding:18px"><h3 style="margin:0 0 6px;color:#6b5a3e">Senha necessária</h3><div class="hint-text" style="margin-bottom:8px">' + esc(texto) + '</div><input type="password" id="sgP" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px"><div id="sgM" class="cl-msg cl-err" style="margin-top:6px"></div><div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="sgX">Cancelar</button><button type="button" class="primary" id="sgOk">Confirmar</button></div></div>';
+      document.body.appendChild(ov);
+      const fim = (v) => { ov.remove(); resolve(v); };
+      const go = async () => {
+        const r = await supabaseClient.rpc("folha_senha_ok", { p_senha: $("sgP").value });
+        if (r.error) { $("sgM").textContent = "Erro: " + r.error.message; return; }
+        if (r.data === true) fim(true); else { $("sgM").textContent = "Senha incorreta."; $("sgP").value = ""; $("sgP").focus(); }
+      };
+      $("sgX").addEventListener("click", () => fim(false)); $("sgOk").addEventListener("click", go);
+      $("sgP").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); else if (e.key === "Escape") fim(false); });
+      $("sgP").focus();
+    });
+  }
+
   function funcForm(f) {
     const box = $("pfFuncForm"); box.style.display = "";
     box.innerHTML = '<div style="border:1px solid #e7e2da;border-radius:12px;padding:12px;margin-top:10px"><h4 style="margin:0 0 8px">' + (f ? "Editar cadastro" : "Nova funcionária") + '</h4><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 200px;margin:0"><label>Nome</label><input type="text" id="pfN" value="' + esc(f ? f.nome : "") + '" style="text-transform:uppercase"></div><div class="field" style="flex:1 1 150px;margin:0"><label>CPF</label><input type="text" id="pfC" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + esc(f ? f.cpf || "" : "") + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Salário (piso)</label><input type="text" id="pfS" inputmode="decimal" value="' + (f ? fmt(f.salario) : "") + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Transporte</label><input type="text" id="pfT" inputmode="decimal" value="' + (f ? fmt(f.transporte) : "") + '"></div></div><label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:.85rem"><input type="checkbox" id="pfA"' + (!f || f.ativo ? " checked" : "") + '> Ativa</label><div style="margin-top:10px;display:flex;gap:8px"><button type="button" class="primary" id="pfFSave">Salvar</button><button type="button" class="secondary" id="pfFCancel">Cancelar</button><span id="pfFMsg" class="cl-msg"></span></div></div>';
@@ -224,7 +242,7 @@
     updTotals();
     $("pfVoltar").addEventListener("click", async () => { F = null; box.style.display = "none"; box.innerHTML = ""; $("pfListWrap").style.display = ""; await loadFolhas(); });
     box.addEventListener("input", (e) => { const ln = e.target.closest(".pf-line"); if (!ln || !e.target.dataset.k) return; F.itens[Number(ln.dataset.n)][e.target.dataset.k] = e.target.value; updTotals(); });
-    box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { F.itens.splice(Number(b.dataset.del), 1); renderFolha(); }));
+    box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => { if (!(await askSenha("Excluir este lançamento"))) return; F.itens.splice(Number(b.dataset.del), 1); renderFolha(); }));
     box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
       const p = b.dataset.add.split(":"), pr = PRESETS[p[0]][Number(p[1])]; if (pr[2]) { parcModal(pr[2]); return; } const r = pr[1]();
       if (/sal[aá]rio/i.test(r.descricao) && f.salario > 0) { r.total = fmt(f.salario); r.pagar = fmt(f.salario); }
@@ -255,6 +273,7 @@
     $("pfSalvar").addEventListener("click", saveFolha); $("pfImp").addEventListener("click", printFolha); $("pfRec").addEventListener("click", reciboModal); $("pfRecEx").addEventListener("click", reciboExtraModal);
     if ($("pfDel")) $("pfDel").addEventListener("click", async () => {
       if (!confirm("Excluir a folha de " + mesLabel(F.comp) + " de " + f.nome + "? Isso apaga todas as linhas dela e não pode ser desfeito.")) return;
+      if (!(await askSenha("Excluir a folha inteira"))) return;
       const ex = folhas.find((x) => String(x.competencia).slice(0, 10) === F.comp); if (!ex) return;
       const { error } = await supabaseClient.from("folha_mensal").delete().eq("id", ex.id); if (error) { alert("Erro: " + error.message); return; }
       F = null; box.style.display = "none"; box.innerHTML = ""; $("pfListWrap").style.display = ""; await loadFolhas();
