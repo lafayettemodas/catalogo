@@ -186,7 +186,7 @@
         const head = s[0] === "provento" ? '<div class="pf-line l4 pf-head"><span>Descrição</span><span>Detalhe</span><span>Valor cheio</span><span>A receber</span><span></span></div>' : "";
         return '<div class="pf-sec ' + s[1] + '"><h4><span>' + s[2] + '</span><span id="pfST' + s[1] + '"></span></h4>' + head +
           (items.length ? items.map((o) => lineHtml(o.i, o.n, s[0])).join("") : '<div class="pf-empty">Nenhum lançamento.</div>') +
-          '<div class="pf-add"><span class="hint-text">Adicionar:</span>' + PRESETS[s[0]].map((p, k) => '<button type="button" class="secondary" data-add="' + s[0] + ":" + k + '">+ ' + p[0] + "</button>").join("") + "</div></div>";
+          '<div class="pf-add"><span class="hint-text">Adicionar:</span>' + PRESETS[s[0]].map((p, k) => '<button type="button" class="secondary" data-add="' + s[0] + ":" + k + '">+ ' + p[0] + "</button>").join("") + (s[0] === "desconto" ? '<button type="button" class="primary" data-pull="1" style="margin-left:auto">↻ Puxar parcelas do mês anterior</button>' : "") + "</div></div>";
       }).join("") +
       '<div class="pf-total"><button type="button" class="primary" id="pfSalvar">Salvar folha</button><button type="button" class="secondary" id="pfImp">Imprimir</button><button type="button" class="secondary" id="pfRec">Recibo</button>' + (F.existing ? '<button type="button" class="secondary" id="pfDel" style="color:#b3452f">Excluir folha</button>' : "") + '<span id="pfMsg" class="cl-msg"></span></div>';
     updTotals();
@@ -200,6 +200,25 @@
       F.itens.push(r); renderFolha();
       const ls = $("pfFolha").querySelectorAll('.pf-line[data-n="' + (F.itens.length - 1) + '"] input'); if (ls.length) ls[0].focus();
     }));
+    const pull = box.querySelector("[data-pull]");
+    if (pull) pull.addEventListener("click", async () => {
+      const a = F.comp.split("-"), d0 = new Date(Number(a[0]), Number(a[1]) - 2, 1), pc = d0.getFullYear() + "-" + pad(d0.getMonth() + 1) + "-01";
+      const pf = folhas.find((x) => String(x.competencia).slice(0, 10) === pc);
+      if (!pf) { alert("Não existe folha salva em " + mesLabel(pc) + "."); return; }
+      const r = await supabaseClient.from("folha_itens").select("*").eq("folha_id", pf.id).eq("tipo", "desconto").order("ordem");
+      if (r.error) { alert("Erro: " + r.error.message); return; }
+      let add = 0, fin = 0;
+      (r.data || []).forEach((i) => {
+        const m = /PARCELA\s+(\d+)\s+DE\s+(\d+)/i.exec(String(i.detalhe || "")); if (!m) return;
+        if (Number(m[1]) >= Number(m[2])) { fin++; return; }
+        const nk = Number(m[1]) + 1, dsc = String(i.descricao || "").trim().toUpperCase();
+        const dup = F.itens.some((x) => x.tipo === "desconto" && String(x.descricao || "").trim().toUpperCase() === dsc && /PARCELA\s+\d+\s+DE\s+\d+/i.test(x.detalhe));
+        if (dup) return;
+        F.itens.push(row("desconto", i.descricao, String(i.detalhe).replace(m[0], "PARCELA " + nk + " DE " + m[2]), i.valor_total == null ? "" : fmt(i.valor_total), fmt(Math.abs(i.valor_pagar)))); add++;
+      });
+      if (!add) { alert("Nenhuma parcela nova para puxar (" + fin + " já quitada(s) ou já lançada(s))."); return; }
+      renderFolha(); const mm = $("pfMsg"); if (mm) { mm.className = "cl-msg cl-ok"; mm.textContent = add + " parcela(s) puxada(s). Clique em Salvar folha."; }
+    });
     $("pfTit").addEventListener("input", (e) => { F.titulo = e.target.value; }); $("pfData").addEventListener("input", (e) => { F.data = e.target.value; });
     $("pfSalvar").addEventListener("click", saveFolha); $("pfImp").addEventListener("click", printFolha); $("pfRec").addEventListener("click", reciboModal);
     if ($("pfDel")) $("pfDel").addEventListener("click", async () => {
