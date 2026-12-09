@@ -1,4 +1,4 @@
-// Pagamento funcionaria : folha mensal por funcionaria + recibo. Somente o usuario principal.
+// Pagamento funcionaria (TESTE): folha mensal por funcionaria + recibo. Somente o usuario principal.
 (function funcionarias() {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -28,7 +28,7 @@
     ".pf-list{width:100%;border-collapse:collapse;margin-top:10px}.pf-list th{font-size:.72rem;color:#8a8275;text-transform:uppercase;text-align:right;padding:6px 10px;border-bottom:1px solid #e7e2da}.pf-list th:first-child,.pf-list th:nth-child(2),.pf-list td:nth-child(2){text-align:left}" +
     ".pf-list td{padding:10px;border-bottom:1px solid #f0ece4;text-align:right;white-space:nowrap}.pf-list td:first-child{text-align:left;font-weight:600}.pf-list tbody tr{cursor:pointer}.pf-list tbody tr:hover{background:#faf6ee}" +
     ".pf-pos{color:#1c6b2c;font-weight:700}.pf-neg{color:#b3452f;font-weight:700}.pf-total{position:sticky;bottom:0;background:#fff;border-top:2px solid #e7e2da;padding:10px 0;margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
-    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(4),.pf-list th:nth-child(4){display:none}}";
+    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(5),.pf-list th:nth-child(5){display:none}}";
 
   async function isPrincipal() {
     try { const { data } = await supabaseClient.auth.getSession(); return !!(data && data.session && String(data.session.user.email || "").toLowerCase() === PRINCIPAL); } catch (e) { return false; }
@@ -98,11 +98,12 @@
 
   function funcForm(f) {
     const box = $("pfFuncForm"); box.style.display = "";
-    box.innerHTML = '<div style="border:1px solid #e7e2da;border-radius:12px;padding:12px;margin-top:10px"><h4 style="margin:0 0 8px">' + (f ? "Editar cadastro" : "Nova funcionária") + '</h4><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 200px;margin:0"><label>Nome</label><input type="text" id="pfN" value="' + esc(f ? f.nome : "") + '" style="text-transform:uppercase"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Salário (piso)</label><input type="text" id="pfS" inputmode="decimal" value="' + (f ? fmt(f.salario) : "") + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Transporte</label><input type="text" id="pfT" inputmode="decimal" value="' + (f ? fmt(f.transporte) : "") + '"></div></div><label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:.85rem"><input type="checkbox" id="pfA"' + (!f || f.ativo ? " checked" : "") + '> Ativa</label><div style="margin-top:10px;display:flex;gap:8px"><button type="button" class="primary" id="pfFSave">Salvar</button><button type="button" class="secondary" id="pfFCancel">Cancelar</button><span id="pfFMsg" class="cl-msg"></span></div></div>';
+    box.innerHTML = '<div style="border:1px solid #e7e2da;border-radius:12px;padding:12px;margin-top:10px"><h4 style="margin:0 0 8px">' + (f ? "Editar cadastro" : "Nova funcionária") + '</h4><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:2 1 200px;margin:0"><label>Nome</label><input type="text" id="pfN" value="' + esc(f ? f.nome : "") + '" style="text-transform:uppercase"></div><div class="field" style="flex:1 1 150px;margin:0"><label>CPF</label><input type="text" id="pfC" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="' + esc(f ? f.cpf || "" : "") + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Salário (piso)</label><input type="text" id="pfS" inputmode="decimal" value="' + (f ? fmt(f.salario) : "") + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Transporte</label><input type="text" id="pfT" inputmode="decimal" value="' + (f ? fmt(f.transporte) : "") + '"></div></div><label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:.85rem"><input type="checkbox" id="pfA"' + (!f || f.ativo ? " checked" : "") + '> Ativa</label><div style="margin-top:10px;display:flex;gap:8px"><button type="button" class="primary" id="pfFSave">Salvar</button><button type="button" class="secondary" id="pfFCancel">Cancelar</button><span id="pfFMsg" class="cl-msg"></span></div></div>';
     $("pfFCancel").addEventListener("click", () => { box.style.display = "none"; box.innerHTML = ""; });
+    $("pfC").addEventListener("input", (e) => { const d = e.target.value.replace(/\D/g, "").slice(0, 11); e.target.value = d.length > 9 ? d.slice(0, 3) + "." + d.slice(3, 6) + "." + d.slice(6, 9) + "-" + d.slice(9) : d.length > 6 ? d.slice(0, 3) + "." + d.slice(3, 6) + "." + d.slice(6) : d.length > 3 ? d.slice(0, 3) + "." + d.slice(3) : d; });
     $("pfFSave").addEventListener("click", async () => {
       const nome = $("pfN").value.trim().toUpperCase(); if (!nome) { $("pfFMsg").textContent = "Informe o nome."; return; }
-      const row = { nome: nome, salario: num($("pfS").value), transporte: num($("pfT").value), ativo: $("pfA").checked };
+      const row = { nome: nome, cpf: ($("pfC").value || "").trim() || null, salario: num($("pfS").value), transporte: num($("pfT").value), ativo: $("pfA").checked };
       const r = f ? await supabaseClient.from("funcionarias").update(row).eq("id", f.id).select().single() : await supabaseClient.from("funcionarias").insert(row).select().single();
       if (r.error) { $("pfFMsg").textContent = "Erro: " + r.error.message; return; }
       cur = r.data.id; F = null; await load();
@@ -111,17 +112,25 @@
 
   // Lista de meses: tabela simples com Recebe / Descontos / Pagos / Saldo
   async function loadFolhas() {
-    const { data, error } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false });
+    const { data, error } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento, assinado").eq("funcionaria_id", cur).order("competencia", { ascending: false });
     if (error) { $("pfHist").innerHTML = '<span class="cl-err">Erro: ' + esc(error.message) + "</span>"; return; }
     folhas = data || []; const h = $("pfHist"); if (!h) return;
     if (!folhas.length) { h.innerHTML = '<p class="hint-text" style="margin-top:12px">Nenhuma folha salva ainda.</p>'; return; }
     const ids = folhas.map((x) => x.id), sums = {};
     const it = await supabaseClient.from("folha_itens").select("folha_id, tipo, valor_pagar").in("folha_id", ids);
     (it.data || []).forEach((i) => { const s = sums[i.folha_id] || (sums[i.folha_id] = { rec: 0, des: 0, pag: 0 }); const v = Math.abs(Number(i.valor_pagar || 0)); if (i.tipo === "provento") s.rec += v; else if (i.tipo === "desconto") s.des += v; else s.pag += v; });
-    h.innerHTML = '<table class="pf-list"><thead><tr><th>Vendas de</th><th>Pago em</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
+    h.innerHTML = '<table class="pf-list"><thead><tr><th>Vendas de</th><th>Pago em</th><th style="text-align:center">Assinado</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
       const s = sums[x.id] || { rec: 0, des: 0, pag: 0 }, sd = r2(s.rec - s.des - s.pag);
-      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + (x.data_pagamento ? dateF(x.data_pagamento) : "—") + "</td><td>" + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
+      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + (x.data_pagamento ? dateF(x.data_pagamento) : "—") + '</td><td style="text-align:center"><button type="button" data-sig="' + x.id + '" title="' + (x.assinado ? "Assinado pela funcionária (clique para desmarcar)" : "Marcar como acertado e assinado") + '" style="border:0;background:none;cursor:pointer;padding:2px;line-height:0;color:' + (x.assinado ? "#1c8a3a" : "#cfc9bd") + '"><svg width="26" height="26" viewBox="0 0 24 24" fill="' + (x.assinado ? "#dff3e4" : "none") + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button></td><td>' + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
     }).join("") + "</tbody></table>";
+    h.querySelectorAll("[data-sig]").forEach((bt) => bt.addEventListener("click", async (e) => {
+      e.stopPropagation(); const fo = folhas.find((x) => x.id === bt.dataset.sig); if (!fo) return;
+      const novo = !fo.assinado;
+      if (!confirm(novo ? "Confirmar que a folha de " + mesLabel(fo.competencia) + " foi acertada e assinada pela funcionária?" : "Desmarcar a assinatura da folha de " + mesLabel(fo.competencia) + "?")) return;
+      const w = await supabaseClient.from("folha_mensal").update({ assinado: novo, assinado_em: novo ? new Date().toISOString() : null }).eq("id", fo.id);
+      if (w.error) { alert("Erro: " + w.error.message); return; }
+      await loadFolhas();
+    }));
     h.querySelectorAll("[data-comp]").forEach((tr) => tr.addEventListener("click", () => openFolha(tr.dataset.comp, false)));
   }
 
@@ -211,7 +220,7 @@
           (items.length ? items.map((o) => lineHtml(o.i, o.n, s[0])).join("") : '<div class="pf-empty">Nenhum lançamento.</div>') +
           '<div class="pf-add"><span class="hint-text">Adicionar:</span>' + PRESETS[s[0]].map((p, k) => '<button type="button" class="secondary" data-add="' + s[0] + ":" + k + '">+ ' + p[0] + "</button>").join("") + (s[0] === "desconto" ? '<button type="button" class="primary" data-pull="1" style="margin-left:auto">↻ Puxar parcelas do mês anterior</button>' : "") + "</div></div>";
       }).join("") +
-      '<div class="pf-total"><button type="button" class="primary" id="pfSalvar">Salvar folha</button><button type="button" class="secondary" id="pfImp">Imprimir</button><button type="button" class="secondary" id="pfRec">Recibo</button>' + (F.existing ? '<button type="button" class="secondary" id="pfDel" style="color:#b3452f">Excluir folha</button>' : "") + '<span id="pfMsg" class="cl-msg"></span></div>';
+      '<div class="pf-total"><button type="button" class="primary" id="pfSalvar">Salvar folha</button><button type="button" class="secondary" id="pfImp">Imprimir</button><button type="button" class="secondary" id="pfRec">Recibo</button><button type="button" class="secondary" id="pfRecEx">Recibo extra + transporte</button>' + (F.existing ? '<button type="button" class="secondary" id="pfDel" style="color:#b3452f">Excluir folha</button>' : "") + '<span id="pfMsg" class="cl-msg"></span></div>';
     updTotals();
     $("pfVoltar").addEventListener("click", async () => { F = null; box.style.display = "none"; box.innerHTML = ""; $("pfListWrap").style.display = ""; await loadFolhas(); });
     box.addEventListener("input", (e) => { const ln = e.target.closest(".pf-line"); if (!ln || !e.target.dataset.k) return; F.itens[Number(ln.dataset.n)][e.target.dataset.k] = e.target.value; updTotals(); });
@@ -243,7 +252,7 @@
       renderFolha(); const mm = $("pfMsg"); if (mm) { mm.className = "cl-msg cl-ok"; mm.textContent = add + " parcela(s) puxada(s). Clique em Salvar folha."; }
     });
     $("pfTit").addEventListener("input", (e) => { F.titulo = e.target.value; }); $("pfData").addEventListener("input", (e) => { F.data = e.target.value; });
-    $("pfSalvar").addEventListener("click", saveFolha); $("pfImp").addEventListener("click", printFolha); $("pfRec").addEventListener("click", reciboModal);
+    $("pfSalvar").addEventListener("click", saveFolha); $("pfImp").addEventListener("click", printFolha); $("pfRec").addEventListener("click", reciboModal); $("pfRecEx").addEventListener("click", reciboExtraModal);
     if ($("pfDel")) $("pfDel").addEventListener("click", async () => {
       if (!confirm("Excluir a folha de " + mesLabel(F.comp) + " de " + f.nome + "? Isso apaga todas as linhas dela e não pode ser desfeito.")) return;
       const ex = folhas.find((x) => String(x.competencia).slice(0, 10) === F.comp); if (!ex) return;
@@ -258,7 +267,7 @@
     const { error } = await supabaseClient.rpc("folha_salvar", { p_funcionaria: cur, p_competencia: F.comp, p_titulo: F.titulo, p_data: F.data || null, p_itens: itens });
     if (error) { msg.className = "cl-msg cl-err"; msg.textContent = "Erro ao salvar: " + error.message; return; }
     F.existing = true;
-    const { data } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento").eq("funcionaria_id", cur).order("competencia", { ascending: false }); folhas = data || [];
+    const { data } = await supabaseClient.from("folha_mensal").select("id, competencia, titulo, data_pagamento, assinado").eq("funcionaria_id", cur).order("competencia", { ascending: false }); folhas = data || [];
     msg.className = "cl-msg cl-ok"; msg.textContent = "Folha salva.";
   }
 
@@ -277,12 +286,27 @@
     const sumCheio = r2(rec.reduce((s, i) => s + num(i.total), 0));
     const rowsR = rec.map((i) => "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v">' + (i.total === "" ? "" : fmt(num(i.total))) + '</td><td class="v">' + (i.pagar === "" ? "" : fmt(num(i.pagar))) + "</td></tr>").join("");
     const rowsN = (list) => list.map((i) => "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v neg">' + (i.pagar === "" ? "" : neg(num(i.pagar))) + "</td></tr>").join("");
-    let h = '<div class="hd"><span>NOME : ' + esc(f.nome) + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + "</span></div>";
+    let h = '<div class="hd"><span>NOME : ' + esc(f.nome) + (f.cpf ? " - CPF " + esc(f.cpf) : "") + (F.titulo ? " / " + esc(F.titulo) : "") + "</span><span>DATA: " + dateF(F.data) + "</span></div>";
     h += '<div class="sec">1) Recebe (salário, transporte, extra)</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor cheio</th><th class="v">Com descontos</th></tr></thead><tbody>' + rowsR + '</tbody><tfoot><tr><th colspan="2">Total a receber</th><th class="v">' + fmt(sumCheio) + '</th><th class="v">' + fmt(t.rec) + "</th></tr></tfoot></table>";
     if (des.length) h += '<div class="sec">2) Outros descontos</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor</th></tr></thead><tbody>' + rowsN(des) + '</tbody><tfoot><tr><th colspan="2">Total de descontos</th><th class="v neg">' + neg(t.des) + "</th></tr></tfoot></table>";
     if (pag.length) h += '<div class="sec">3) Pagamentos já feitos</div><table><thead><tr><th>Pagamento</th><th>Descrição</th><th class="v">Valor</th></tr></thead><tbody>' + rowsN(pag) + '</tbody><tfoot><tr><th colspan="2">Total já pago</th><th class="v neg">' + neg(t.pag) + "</th></tr></tfoot></table>";
     h += '<div class="sec">Resumo</div><table><tbody><tr><td>Total a receber (com descontos do item 1)</td><td class="v">' + fmt(t.rec) + "</td></tr>" + (des.length ? '<tr><td>(-) Outros descontos</td><td class="v neg">' + neg(t.des) + "</td></tr>" : "") + (pag.length ? '<tr><td>(-) Pagamentos já feitos</td><td class="v neg">' + neg(t.pag) + "</td></tr>" : "") + '<tr><th>' + (t.saldo < 0 ? "SALDO (funcionária deve à loja)" : "SALDO A PAGAR") + '</th><th class="v' + (t.saldo < 0 ? " neg" : "") + '">' + (t.saldo < 0 ? "-" : "") + fmt(Math.abs(t.saldo)) + "</th></tr></tbody></table>";
     printHtml('<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + ".sec{margin-top:7mm;font-weight:700;text-transform:uppercase;font-size:10pt}.sec+table{margin-top:2mm}tfoot th{background:#f4f4f4}</style></head><body>" + h + "</body></html>");
+  }
+
+  function reciboExtraModal() {
+    const f = funcs.find((x) => x.id === cur), old = $("pfRecModal"); if (old) old.remove();
+    const its = F.itens.filter((i) => i.tipo === "provento" && /extra|transporte/i.test(i.descricao) && num(i.pagar) > 0);
+    if (!its.length) { alert("Esta folha não tem lançamentos de Extra ou Transporte."); return; }
+    const tot = r2(its.reduce((s, i) => s + num(i.pagar), 0));
+    const ov = document.createElement("div"); ov.id = "pfRecModal"; ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px"><h3 style="margin:0 0 4px;color:#6b5a3e">Recibo de extra + transporte</h3><div class="hint-text" style="margin-bottom:8px">' + esc(f.nome) + " · vendas de " + mesLabel(F.comp) + "</div>" + its.map((i) => '<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #f0ece4"><span>' + esc(i.descricao) + (i.detalhe ? " <small>(" + esc(i.detalhe) + ")</small>" : "") + "</span><b>" + money(num(i.pagar)) + "</b></div>").join("") + '<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:1.1rem"><span>Total</span><b>' + money(tot) + '</b></div><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:1 1 120px;margin:0"><label>Forma</label><select id="reF"><option>Pix</option><option>Dinheiro</option><option>Transferência</option></select></div><div class="field" style="flex:1 1 140px;margin:0"><label>Data do pagamento</label><input type="date" id="reD" value="' + esc(F.data || today()) + '"></div></div><div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="reX">Fechar</button><button type="button" class="primary" id="reP">Imprimir recibo</button></div></div>';
+    document.body.appendChild(ov);
+    $("reX").addEventListener("click", () => ov.remove()); ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    $("reP").addEventListener("click", () => {
+      const rows = its.map((i) => "<tr><td>" + esc(i.descricao) + "</td><td>" + esc(i.detalhe) + '</td><td class="v">' + fmt(num(i.pagar)) + "</td></tr>").join("");
+      printHtml('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:25mm}body{font:12pt/1.6 Arial,Helvetica,sans-serif;color:#000}h1{text-align:center;font-size:15pt;margin:0 0 12mm}p{margin:0 0 4mm}table{width:100%;border-collapse:collapse;margin:6mm 0}th,td{border:1px solid #000;padding:2mm 3mm;text-align:left}th{background:#eee}td.v,th.v{text-align:right;white-space:nowrap}.sig{margin-top:25mm}</style></head><body><h1>RECIBO DE PAGAMENTO - EXTRA E TRANSPORTE</h1><p><b>Nome:</b> ' + esc(f.nome) + "</p>" + (f.cpf ? "<p><b>CPF:</b> " + esc(f.cpf) + "</p>" : "") + "<p><b>Referente a:</b> vendas de " + mesLabel(F.comp) + '</p><table><thead><tr><th>Descrição</th><th>Detalhe</th><th class="v">Valor (R$)</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><th colspan="2">Total</th><th class="v">' + fmt(tot) + "</th></tr></tfoot></table><p><b>Forma:</b> " + esc($("reF").value) + "</p><p><b>Data do pagamento:</b> " + dateF($("reD").value) + '</p><p style="margin-top:12mm">Declaro ter recebido a quantia de R$ ' + fmt(tot) + " referente a extras e transporte do período informado.</p><p class=\"sig\">Assinatura da funcionária: ______________________________________</p></body></html>");
+    });
   }
 
   function reciboModal() {
@@ -295,7 +319,7 @@
     $("rcX").addEventListener("click", () => ov.remove()); ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
     $("rcP").addEventListener("click", () => {
       const v = num($("rcV").value); if (!(v > 0)) { alert("Informe o valor."); return; }
-      printHtml('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:25mm}body{font:12pt/1.6 Arial,Helvetica,sans-serif;color:#000}h1{text-align:center;font-size:15pt;margin:0 0 12mm}p{margin:0 0 4mm}.sig{margin-top:25mm}</style></head><body><h1>RECIBO DE PAGAMENTO</h1><p><b>Nome:</b> ' + esc(f.nome) + "</p><p><b>Período:</b> " + mesLabel(F.comp) + "</p><p><b>Valor:</b> R$ " + fmt(v) + "</p><p><b>Forma:</b> " + esc($("rcF").value) + "</p><p><b>Data do pagamento:</b> " + dateF($("rcD").value) + '</p><p style="margin-top:12mm">Declaro ter recebido a quantia descrita acima referente ao meu salário do período informado.</p><p class="sig">Assinatura da funcionária: ______________________________________</p></body></html>');
+      printHtml('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:25mm}body{font:12pt/1.6 Arial,Helvetica,sans-serif;color:#000}h1{text-align:center;font-size:15pt;margin:0 0 12mm}p{margin:0 0 4mm}.sig{margin-top:25mm}</style></head><body><h1>RECIBO DE PAGAMENTO</h1><p><b>Nome:</b> ' + esc(f.nome) + "</p>" + (f.cpf ? "<p><b>CPF:</b> " + esc(f.cpf) + "</p>" : "") + "<p><b>Período:</b> " + mesLabel(F.comp) + "</p><p><b>Valor:</b> R$ " + fmt(v) + "</p><p><b>Forma:</b> " + esc($("rcF").value) + "</p><p><b>Data do pagamento:</b> " + dateF($("rcD").value) + '</p><p style="margin-top:12mm">Declaro ter recebido a quantia descrita acima referente ao meu salário do período informado.</p><p class="sig">Assinatura da funcionária: ______________________________________</p></body></html>');
     });
   }
 
