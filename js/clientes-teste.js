@@ -309,7 +309,7 @@
   const dF = (d) => { const a = String(d).slice(0, 10).split("-"); return a[2] + "/" + a[1] + "/" + a[0]; };
   window.clNotasDot = async function (id) {
     const r = await supabaseClient.from("cliente_notas").select("texto").eq("cliente_id", id).maybeSingle();
-    const d = $("fcNotasDot"); if (d) d.style.display = r.data && String(r.data.texto || "").trim() ? "inline-block" : "none";
+    const has = !!(r.data && String(r.data.texto || "").trim()); const d = $("fcNotasDot"); if (d) d.style.display = has ? "inline-block" : "none"; const nb = $("fcNotas"); if (nb) { nb.style.color = has ? "#d9534f" : ""; nb.style.borderColor = has ? "#d9534f" : ""; nb.style.fontWeight = has ? "700" : ""; } // RED1
   };
   window.clNotasModal = async function (id, nome) {
     const old = $("clNotasModal"); if (old) old.remove();
