@@ -77,7 +77,7 @@
   async function notasDot() {
     const d = $("pfNotasDot"); if (!d || !cur) return;
     const r = await supabaseClient.from("funcionaria_notas").select("texto").eq("funcionaria_id", cur).maybeSingle();
-    const dd = $("pfNotasDot"); if (dd) dd.style.display = r.data && String(r.data.texto || "").trim() ? "inline-block" : "none";
+    const has = !!(r.data && String(r.data.texto || "").trim()); const dd = $("pfNotasDot"); if (dd) dd.style.display = has ? "inline-block" : "none"; const nb = $("pfNotas"); if (nb) { nb.style.color = has ? "#d9534f" : ""; nb.style.borderColor = has ? "#d9534f" : ""; nb.style.fontWeight = has ? "700" : ""; } // RED1
   }
 
   async function notasModal() {
