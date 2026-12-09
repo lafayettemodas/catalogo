@@ -25,10 +25,10 @@
     ".pf-line{display:grid;gap:8px;padding:7px 14px;border-top:1px solid #f0ece4;align-items:center}.pf-line.l4{grid-template-columns:1.2fr 1.5fr 110px 110px 30px}.pf-line.l3{grid-template-columns:1.2fr 1.5fr 120px 30px}" +
     ".pf-line input{width:100%;min-width:0;box-sizing:border-box}.pf-line .pf-x{padding:2px 8px}.pf-head{font-size:.72rem;color:#8a8275;text-transform:uppercase;background:#faf8f4}" +
     ".pf-add{padding:8px 14px;border-top:1px solid #f0ece4;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pf-add button{padding:4px 10px;font-size:.78rem}.pf-empty{padding:10px 14px;color:#8a8275;font-size:.85rem}" +
-    ".pf-list{width:100%;border-collapse:collapse;margin-top:10px}.pf-list th{font-size:.72rem;color:#8a8275;text-transform:uppercase;text-align:right;padding:6px 10px;border-bottom:1px solid #e7e2da}.pf-list th:first-child{text-align:left}" +
+    ".pf-list{width:100%;border-collapse:collapse;margin-top:10px}.pf-list th{font-size:.72rem;color:#8a8275;text-transform:uppercase;text-align:right;padding:6px 10px;border-bottom:1px solid #e7e2da}.pf-list th:first-child,.pf-list th:nth-child(2),.pf-list td:nth-child(2){text-align:left}" +
     ".pf-list td{padding:10px;border-bottom:1px solid #f0ece4;text-align:right;white-space:nowrap}.pf-list td:first-child{text-align:left;font-weight:600}.pf-list tbody tr{cursor:pointer}.pf-list tbody tr:hover{background:#faf6ee}" +
     ".pf-pos{color:#1c6b2c;font-weight:700}.pf-neg{color:#b3452f;font-weight:700}.pf-total{position:sticky;bottom:0;background:#fff;border-top:2px solid #e7e2da;padding:10px 0;margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
-    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(3),.pf-list th:nth-child(3){display:none}}";
+    "@media(max-width:700px){.pf-line.l4,.pf-line.l3{grid-template-columns:1fr 1fr}.pf-line .pf-x{justify-self:end}.pf-head{display:none}.pf-list td:nth-child(4),.pf-list th:nth-child(4){display:none}}";
 
   async function isPrincipal() {
     try { const { data } = await supabaseClient.auth.getSession(); return !!(data && data.session && String(data.session.user.email || "").toLowerCase() === PRINCIPAL); } catch (e) { return false; }
@@ -66,11 +66,11 @@
       '<div class="pf-bar"><div class="field" style="flex:1 1 220px;margin:0"><label>Funcionária</label><select id="pfFunc">' + (funcs.length ? funcs.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.nome) + (x.ativo ? "" : " (inativa)") + "</option>").join("") : "<option>Nenhuma cadastrada</option>") + '</select></div>' +
       '<button type="button" class="secondary" id="pfNova">+ Nova funcionária</button>' + (f ? '<button type="button" class="secondary" id="pfEditF">Editar cadastro</button>' : "") + "</div>" +
       '<div id="pfFuncForm" style="display:none"></div>' +
-      (f ? '<div id="pfListWrap"><div class="pf-bar" style="margin-top:16px"><div class="field" style="flex:0 1 170px;margin:0"><label>Novo mês</label><input type="month" id="pfMes" value="' + d.getFullYear() + "-" + pad(d.getMonth() + 1) + '"></div><button type="button" class="primary" id="pfAbrir">Abrir / criar folha</button><label style="display:flex;gap:6px;align-items:center;font-size:.82rem;color:#7a7266"><input type="checkbox" id="pfCopiar" checked> copiar mês anterior (parcelas avançam)</label></div><div id="pfHist"></div></div><div id="pfFolha" style="display:none"></div>' : '<p class="hint-text" style="margin-top:12px">Cadastre a primeira funcionária para começar.</p>');
+      (f ? '<div id="pfListWrap"><div class="pf-bar" style="margin-top:16px"><div class="field" style="flex:0 1 170px;margin:0"><label>Mês do pagamento</label><input type="month" id="pfMes" value="' + d.getFullYear() + "-" + pad(d.getMonth() + 1) + '"></div><button type="button" class="primary" id="pfAbrir">Abrir / criar folha</button><label style="display:flex;gap:6px;align-items:center;font-size:.82rem;color:#7a7266"><input type="checkbox" id="pfCopiar" checked> copiar mês anterior (parcelas avançam)</label></div><div id="pfHist"></div></div><div id="pfFolha" style="display:none"></div>' : '<p class="hint-text" style="margin-top:12px">Cadastre a primeira funcionária para começar.</p>');
     $("pfNova").addEventListener("click", () => funcForm(null));
     if ($("pfEditF")) $("pfEditF").addEventListener("click", () => funcForm(f));
     $("pfFunc").addEventListener("change", async (e) => { cur = e.target.value; F = null; renderShell(); await loadFolhas(); });
-    if ($("pfAbrir")) $("pfAbrir").addEventListener("click", () => { const v = $("pfMes").value; if (!v) { alert("Escolha o mês."); return; } openFolha(v + "-01", $("pfCopiar").checked); });
+    if ($("pfAbrir")) $("pfAbrir").addEventListener("click", () => { const v = $("pfMes").value; if (!v) { alert("Escolha o mês."); return; } const y = Number(v.slice(0, 4)), mo = Number(v.slice(5, 7)), pv = new Date(y, mo - 2, 1); openFolha(pv.getFullYear() + "-" + pad(pv.getMonth() + 1) + "-01", $("pfCopiar").checked); });
   }
 
   function funcForm(f) {
@@ -95,9 +95,9 @@
     const ids = folhas.map((x) => x.id), sums = {};
     const it = await supabaseClient.from("folha_itens").select("folha_id, tipo, valor_pagar").in("folha_id", ids);
     (it.data || []).forEach((i) => { const s = sums[i.folha_id] || (sums[i.folha_id] = { rec: 0, des: 0, pag: 0 }); const v = Math.abs(Number(i.valor_pagar || 0)); if (i.tipo === "provento") s.rec += v; else if (i.tipo === "desconto") s.des += v; else s.pag += v; });
-    h.innerHTML = '<table class="pf-list"><thead><tr><th>Mês</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
+    h.innerHTML = '<table class="pf-list"><thead><tr><th>Vendas de</th><th>Pago em</th><th>Recebe</th><th>Descontos</th><th>Pagos</th><th>Saldo</th></tr></thead><tbody>' + folhas.map((x) => {
       const s = sums[x.id] || { rec: 0, des: 0, pag: 0 }, sd = r2(s.rec - s.des - s.pag);
-      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
+      return '<tr data-comp="' + String(x.competencia).slice(0, 10) + '"><td>' + mesCurto(x.competencia) + "</td><td>" + (x.data_pagamento ? dateF(x.data_pagamento) : "—") + "</td><td>" + money(s.rec) + "</td><td>" + money(s.des) + "</td><td>" + money(s.pag) + '</td><td class="' + (sd < 0 ? "pf-neg" : "pf-pos") + '">' + money(sd) + "</td></tr>";
     }).join("") + "</tbody></table>";
     h.querySelectorAll("[data-comp]").forEach((tr) => tr.addEventListener("click", () => openFolha(tr.dataset.comp, false)));
   }
@@ -107,7 +107,7 @@
   async function openFolha(comp, copiar) {
     const f = funcs.find((x) => x.id === cur), ex = folhas.find((x) => String(x.competencia).slice(0, 10) === comp);
     const mi = Number(comp.slice(5, 7)) - 1;
-    F = { existing: !!ex, comp: comp, titulo: "vendas " + MESES[mi], data: today(), itens: [] };
+    F = { existing: !!ex, comp: comp, titulo: "vendas " + MESES[mi], data: (() => { const nd = new Date(Number(comp.slice(0, 4)), mi + 1, 5); return nd.getFullYear() + "-" + pad(nd.getMonth() + 1) + "-05"; })(), itens: [] };
     if (ex) {
       F.titulo = ex.titulo || ""; F.data = ex.data_pagamento ? String(ex.data_pagamento).slice(0, 10) : "";
       const { data, error } = await supabaseClient.from("folha_itens").select("*").eq("folha_id", ex.id).order("ordem");
@@ -178,8 +178,8 @@
     const box = $("pfFolha"), f = funcs.find((x) => x.id === cur);
     $("pfListWrap").style.display = "none"; box.style.display = "";
     box.innerHTML = '<div class="pf-bar"><button type="button" class="secondary" id="pfVoltar">← Voltar aos meses</button></div>' +
-      '<h3 style="margin:12px 0 8px">' + esc(f.nome) + " · " + mesLabel(F.comp) + (F.existing ? "" : ' <span class="hint-text">(nova, ainda não salva)</span>') + "</h3>" +
-      '<div class="pf-bar"><div class="field" style="flex:2 1 220px;margin:0"><label>Referente a</label><input type="text" id="pfTit" value="' + esc(F.titulo) + '"></div><div class="field" style="flex:0 1 160px;margin:0"><label>Data</label><input type="date" id="pfData" value="' + esc(F.data) + '"></div></div>' +
+      '<h3 style="margin:12px 0 8px">' + esc(f.nome) + " · vendas de " + mesLabel(F.comp) + (F.data ? " · pago em " + dateF(F.data) : "") + (F.existing ? "" : ' <span class="hint-text">(nova, ainda não salva)</span>') + "</h3>" +
+      '<div class="pf-bar"><div class="field" style="flex:2 1 220px;margin:0"><label>Referente a</label><input type="text" id="pfTit" value="' + esc(F.titulo) + '"></div><div class="field" style="flex:0 1 160px;margin:0"><label>Data do pagamento</label><input type="date" id="pfData" value="' + esc(F.data) + '"></div></div>' +
       '<div class="pf-cards"><div class="pf-card g"><small>Recebe</small><b id="pfCR"></b></div><div class="pf-card r"><small>Descontos</small><b id="pfCD"></b></div><div class="pf-card b"><small>Já pago</small><b id="pfCP"></b></div><div class="pf-card s"><small id="pfSL">Saldo</small><b id="pfCS"></b></div></div>' +
       SEC.map((s) => {
         const items = F.itens.map((i, n) => ({ i: i, n: n })).filter((o) => o.i.tipo === s[0]);
