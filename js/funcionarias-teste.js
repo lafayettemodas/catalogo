@@ -120,7 +120,7 @@
         prev.forEach((i) => {
           const desc = String(i.descricao || "");
           if (i.tipo === "provento" && /sal[aá]rio|transporte/i.test(desc)) F.itens.push(row("provento", i.descricao, i.detalhe, i.valor_total == null ? "" : fmt(i.valor_total), fmt(Math.abs(i.valor_pagar))));
-          else if (i.tipo === "desconto") { const m = /PARCELA\s+(\d+)\s+DE\s+(\d+)/i.exec(String(i.detalhe || "")); if (m && Number(m[1]) < Number(m[2])) F.itens.push(row("desconto", i.descricao, String(i.detalhe).replace(m[0], "PARCELA " + (Number(m[1]) + 1) + " DE " + m[2]), "", fmt(Math.abs(i.valor_pagar)))); }
+          else if (i.tipo === "desconto") { const m = /PARCELA\s+(\d+)\s+DE\s+(\d+)/i.exec(String(i.detalhe || "")); if (m && Number(m[1]) < Number(m[2])) F.itens.push(row("desconto", i.descricao, String(i.detalhe).replace(m[0], "PARCELA " + (Number(m[1]) + 1) + " DE " + m[2]), i.valor_total == null ? "" : fmt(i.valor_total), fmt(Math.abs(i.valor_pagar)))); }
         });
       } else {
         if (f && Number(f.salario) > 0) F.itens.push(row("provento", "SALARIO FOLHA", "", fmt(f.salario), fmt(f.salario)));
@@ -133,7 +133,7 @@
   // Atalhos por secao
   const PRESETS = {
     provento: [["Salário", () => row("provento", "SALARIO FOLHA", "", "", "")], ["Transporte", () => row("provento", "TRANSPORTE", "", "", "")], ["Extra (vendas)", () => row("provento", "EXTRA", "vendas ", "", "")], ["Outro", () => row("provento", "", "", "", "")]],
-    desconto: [["Vale", () => row("desconto", "VALE", "", "", "")], ["Adiantamento", () => row("desconto", "ADIANTAMENTO", "", "", "")], ["Antecipação de salário", () => row("desconto", "AD. ", "antecipação de salário", "", "")], ["Compra parcelada", () => row("desconto", "COMPRA ", "PARCELA 1 DE ", "", "")], ["Empréstimo", () => row("desconto", "EMPRESTIMO", "PARCELA 1 DE ", "", "")], ["Alimentação", () => row("desconto", "ALIMENTAÇÃO", "", "", "")], ["Outro", () => row("desconto", "", "", "", "")]],
+    desconto: [["Vale", () => row("desconto", "VALE", "", "", "")], ["Adiantamento", () => row("desconto", "ADIANTAMENTO", "", "", "")], ["Antecipação de salário", () => row("desconto", "AD. ", "antecipação de salário", "", "")], ["Compra parcelada", () => null, "COMPRA "], ["Empréstimo", () => null, "EMPRESTIMO"], ["Alimentação", () => row("desconto", "ALIMENTAÇÃO", "", "", "")], ["Outro", () => row("desconto", "", "", "", "")]],
     pagamento: [["Pagamento (Pix/transf.)", () => row("pagamento", "PAGAMENTO", "", "", "")]]
   };
   const SEC = [["provento", "g", "Recebe (salário, transporte, extra)"], ["desconto", "r", "Descontos (vales, adiantamentos, compras, empréstimo)"], ["pagamento", "b", "Pagamentos já feitos"]];
@@ -159,6 +159,21 @@
     return '<div class="pf-line l3" data-n="' + n + '">' + dsc + det + pg + x + "</div>";
   }
 
+  function parcModal(base) {
+    const old = $("pfParcModal"); if (old) old.remove();
+    const ov = document.createElement("div"); ov.id = "pfParcModal"; ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px"><h3 style="margin:0 0 10px;color:#6b5a3e">Desconto parcelado</h3><div style="display:flex;flex-wrap:wrap;gap:10px"><div class="field" style="flex:1 1 100%;margin:0"><label>Descrição</label><input type="text" id="pcD" value="' + esc(base) + '"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Valor total (R$)</label><input type="text" id="pcT" inputmode="decimal" placeholder="0,00"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Nº de parcelas</label><input type="number" id="pcN" min="1" value="2"></div><div class="field" style="flex:1 1 90px;margin:0"><label>Parcela deste mês</label><input type="number" id="pcK" min="1" value="1"></div><div class="field" style="flex:1 1 120px;margin:0"><label>Valor da parcela</label><input type="text" id="pcV" inputmode="decimal" placeholder="0,00"></div></div><div class="hint-text" style="margin-top:8px">As próximas parcelas aparecem sozinhas ao abrir o mês seguinte (com "copiar mês anterior" marcado), até a última.</div><div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="secondary" id="pcX">Cancelar</button><button type="button" class="primary" id="pcOk">Adicionar</button></div></div>';
+    document.body.appendChild(ov);
+    let manual = false; const calc = () => { if (manual) return; const t = num($("pcT").value), n = Math.max(1, Number($("pcN").value) || 1); $("pcV").value = t > 0 ? fmt(t / n) : ""; };
+    $("pcT").addEventListener("input", calc); $("pcN").addEventListener("input", calc); $("pcV").addEventListener("input", () => { manual = true; });
+    $("pcX").addEventListener("click", () => ov.remove()); ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    $("pcOk").addEventListener("click", () => {
+      const n = Math.max(1, Number($("pcN").value) || 1), k = Math.max(1, Math.min(n, Number($("pcK").value) || 1)), t = num($("pcT").value), v = num($("pcV").value);
+      if (!(v > 0)) { alert("Informe o valor total ou o valor da parcela."); return; }
+      F.itens.push(row("desconto", $("pcD").value.trim(), "PARCELA " + k + " DE " + n, t > 0 ? fmt(t) : "", fmt(v))); ov.remove(); renderFolha();
+    });
+  }
+
   function renderFolha() {
     const box = $("pfFolha"), f = funcs.find((x) => x.id === cur);
     $("pfListWrap").style.display = "none"; box.style.display = "";
@@ -179,7 +194,7 @@
     box.addEventListener("input", (e) => { const ln = e.target.closest(".pf-line"); if (!ln || !e.target.dataset.k) return; F.itens[Number(ln.dataset.n)][e.target.dataset.k] = e.target.value; updTotals(); });
     box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { F.itens.splice(Number(b.dataset.del), 1); renderFolha(); }));
     box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
-      const p = b.dataset.add.split(":"), r = PRESETS[p[0]][Number(p[1])][1]();
+      const p = b.dataset.add.split(":"), pr = PRESETS[p[0]][Number(p[1])]; if (pr[2]) { parcModal(pr[2]); return; } const r = pr[1]();
       if (/sal[aá]rio/i.test(r.descricao) && f.salario > 0) { r.total = fmt(f.salario); r.pagar = fmt(f.salario); }
       if (/transporte/i.test(r.descricao) && f.transporte > 0) { r.total = fmt(f.transporte); r.pagar = fmt(f.transporte); }
       F.itens.push(r); renderFolha();
